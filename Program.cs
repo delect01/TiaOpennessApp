@@ -600,8 +600,17 @@ namespace TiaOpennessApp
                 if (positional.Length < (generate ? 4 : 2))
                 {
                     Console.WriteLine(generate
-                        ? "Usage: TiaOpennessApp --generate-project-db <project.db> <approvedCatalogRoot> <targetDirectory> <projectName> [goldenAml] [--public-key=<file>]"
+                        ? "Usage: TiaOpennessApp --generate-project-db <project.db> <approvedCatalogRoot> <targetDirectory> <projectName> [goldenAml]"
                         : "Usage: TiaOpennessApp --check-project-db <project.db> <approvedCatalogRoot> [--public-key=<file>]");
+                    return;
+                }
+
+                // Generation always trusts only the key built into the application; another key would
+                // let anyone sign their own "approved" catalog. --public-key is for checks/tests only.
+                if (generate && publicKeyPath != null)
+                {
+                    Console.WriteLine("ERROR: --public-key is not accepted when generating; only the key built into the application is trusted.");
+                    Environment.ExitCode = 1;
                     return;
                 }
 

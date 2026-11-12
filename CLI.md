@@ -548,7 +548,9 @@ Passos:
 
 Si alguna comprovació falla, s'atura i en mostra els motius (codi de sortida 1).
 L'opció `--public-key=<fitxer>` substitueix la clau de l'aplicació; només per a
-proves.
+proves, i **només amb `--check-project-db`**. `--generate-project-db` la rebutja:
+per generar només es confia en la clau que porta l'aplicació (si no, qualsevol podria
+signar el seu propi catàleg "aprovat").
 
 ---
 

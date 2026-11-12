@@ -37,6 +37,18 @@ namespace TiaOpennessApp.Services
         public string? PlcDevice { get; set; }
 
         public List<KitModuleChoice> Modules { get; set; } = new List<KitModuleChoice>();
+
+        /// <summary>
+        /// IP / PROFINET name of the kit's 2nd, 3rd... interfaces (e.g. a CPU with CAMPO and DATOS).
+        /// The 1st interface uses <see cref="IpAddress"/> / <see cref="PnDeviceName"/>.
+        /// </summary>
+        public List<InterfaceValues> MoreInterfaces { get; set; } = new List<InterfaceValues>();
+    }
+
+    public sealed class InterfaceValues
+    {
+        public string? IpAddress { get; set; }
+        public string? PnDeviceName { get; set; }
     }
 
     public sealed class KitCopyResult
@@ -108,21 +120,32 @@ namespace TiaOpennessApp.Services
             }
 
             // Interface(s): subnet / IO system from the kit, IP / PROFINET name from the user.
+            // An IO system is identified by (subnet, name); a new one gets the next free number from 100.
             var interfaces = new List<InterfaceSpec>();
-            foreach (KitInterface ki in kit.Interfaces)
+            var numbers = new HashSet<int>(doc.Interfaces.Where(i => i.MasterIoSystemNumber != null).Select(i => i.MasterIoSystemNumber!.Value));
+            for (int index = 0; index < kit.Interfaces.Count; index++)
             {
-                InterfaceSpec? sameSystem = doc.Interfaces.FirstOrDefault(i =>
-                    Same(i.Subnet, ki.Subnet) && Same(i.MasterIoSystem, ki.MasterIoSystem) && i.MasterIoSystemNumber != null);
+                KitInterface ki = kit.Interfaces[index];
+                InterfaceValues values = ValuesFor(request, index);
+                int? number = doc.Interfaces.FirstOrDefault(i =>
+                    Same(i.Subnet, ki.Subnet) && Same(i.MasterIoSystem, ki.MasterIoSystem) && i.MasterIoSystemNumber != null)?.MasterIoSystemNumber;
+                if (number == null && ki.MasterIoSystem.Length > 0)
+                {
+                    number = 100;
+                    while (numbers.Contains(number.Value))
+                        number++;
+                    numbers.Add(number.Value);
+                }
                 interfaces.Add(new InterfaceSpec
                 {
                     Device = name,
                     InterfaceItem = ki.InterfaceItem,
                     Subnet = ki.Subnet,
-                    IpAddress = interfaces.Count == 0 ? request.IpAddress.Trim() : string.Empty,
+                    IpAddress = values.IpAddress?.Trim() ?? string.Empty,
                     SubnetMask = ki.SubnetMask,
-                    PnDeviceName = interfaces.Count == 0 ? (request.PnDeviceName ?? name.ToLowerInvariant()) : string.Empty,
+                    PnDeviceName = values.PnDeviceName ?? (index == 0 ? name.ToLowerInvariant() : string.Empty),
                     MasterIoSystem = ki.MasterIoSystem,
-                    MasterIoSystemNumber = sameSystem?.MasterIoSystemNumber,
+                    MasterIoSystemNumber = number,
                 });
             }
 
@@ -201,29 +224,41 @@ namespace TiaOpennessApp.Services
             return result;
         }
 
+        private static InterfaceValues ValuesFor(KitCopyRequest request, int index) =>
+            index == 0
+                ? new InterfaceValues { IpAddress = request.IpAddress, PnDeviceName = request.PnDeviceName }
+                : index - 1 < request.MoreInterfaces.Count ? request.MoreInterfaces[index - 1] : new InterfaceValues();
+
         private static void CheckRequest(GenerationDocument doc, KitDefinition kit, KitCopyRequest request, string name, KitCopyResult result)
         {
             if (!Regex.IsMatch(name, @"^[A-Za-z0-9_\-\.]+$"))
                 result.Errors.Add($"Device name '{name}' must use letters, digits, '_', '-' or '.'.");
             if (doc.Devices.Any(d => Same(d.DeviceName, name)))
                 result.Errors.Add($"A device named '{name}' already exists in the project.");
-            if (kit.Interfaces.Count > 0 && !Regex.IsMatch(request.IpAddress ?? string.Empty, @"^\d{1,3}(\.\d{1,3}){3}$"))
-                result.Errors.Add($"IP address '{request.IpAddress}' is not valid.");
-
-            foreach (KitInterface ki in kit.Interfaces.Where(i => i.Subnet.Length > 0))
-                if (!doc.Subnets.Any(s => Same(s.Name, ki.Subnet)))
-                    result.Errors.Add($"Subnet '{ki.Subnet}' required by the kit does not exist in the project.");
-
-            KitInterface? first = kit.Interfaces.FirstOrDefault();
-            if (first != null)
+            // Subnets missing in the project are created from the kit (network structure comes from kits).
+            for (int index = 0; index < kit.Interfaces.Count; index++)
             {
-                string pn = request.PnDeviceName ?? name.ToLowerInvariant();
-                InterfaceSpec? ipOwner = doc.Interfaces.FirstOrDefault(i => Same(i.Subnet, first.Subnet) && Same(i.IpAddress, request.IpAddress));
+                KitInterface ki = kit.Interfaces[index];
+                InterfaceValues values = ValuesFor(request, index);
+                string label = kit.Interfaces.Count > 1 ? $" ({ki.InterfaceItem})" : string.Empty;
+
+                bool ipRequired = index == 0 && ki.Subnet.Length > 0;
+                if ((ipRequired || !string.IsNullOrWhiteSpace(values.IpAddress))
+                    && !Regex.IsMatch(values.IpAddress ?? string.Empty, @"^\d{1,3}(\.\d{1,3}){3}$"))
+                    result.Errors.Add($"IP address '{values.IpAddress}'{label} is not valid.");
+
+                if (ki.Subnet.Length == 0)
+                    continue;
+                InterfaceSpec? ipOwner = string.IsNullOrWhiteSpace(values.IpAddress) ? null
+                    : doc.Interfaces.FirstOrDefault(i => Same(i.Subnet, ki.Subnet) && Same(i.IpAddress, values.IpAddress));
                 if (ipOwner != null)
-                    result.Errors.Add($"IP {request.IpAddress} is already used by '{ipOwner.Device}' in subnet {first.Subnet}.");
-                InterfaceSpec? pnOwner = doc.Interfaces.FirstOrDefault(i => Same(i.Subnet, first.Subnet) && Same(i.PnDeviceName, pn));
+                    result.Errors.Add($"IP {values.IpAddress}{label} is already used by '{ipOwner.Device}' in subnet {ki.Subnet}.");
+
+                string pn = values.PnDeviceName ?? (index == 0 ? name.ToLowerInvariant() : string.Empty);
+                InterfaceSpec? pnOwner = pn.Length == 0 ? null
+                    : doc.Interfaces.FirstOrDefault(i => Same(i.Subnet, ki.Subnet) && Same(i.PnDeviceName, pn));
                 if (pnOwner != null)
-                    result.Errors.Add($"PROFINET name '{pn}' is already used by '{pnOwner.Device}' in subnet {first.Subnet}.");
+                    result.Errors.Add($"PROFINET name '{pn}'{label} is already used by '{pnOwner.Device}' in subnet {ki.Subnet}.");
             }
 
             if (!kit.IsModular && request.Modules.Count > 0)
@@ -322,6 +357,9 @@ namespace TiaOpennessApp.Services
             {
                 try
                 {
+                    foreach (string subnet in interfaces.Select(i => i.Subnet).Where(s => s.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
+                        Exec(db, tx, "INSERT OR IGNORE INTO subnets (name, subnet_type) VALUES (@a, @b);", subnet, "PN/IE");
+
                     // Project catalog rows for the types used (copied from the approved catalog).
                     foreach (string typeKey in new[] { kit.DeviceTypeKey }.Concat(modules.Select(m => m.TypeKey)).Distinct(StringComparer.OrdinalIgnoreCase))
                     {

@@ -14,6 +14,13 @@ if errorlevel 1 (
     exit /b 1
 )
 echo.
+echo Compilant TiaTopologyEditor (Editor\bin\Debug\net8.0-windows\TiaTopologyEditor.exe)...
+dotnet build Editor\TiaTopologyEditor.csproj -c Debug
+if errorlevel 1 (
+    pause
+    exit /b 1
+)
+echo.
 echo Actualitzant l'AllowList d'Openness per al nou binari...
 call "%~dp0fix_allowlist.bat"
 pause

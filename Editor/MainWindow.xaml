@@ -1,0 +1,130 @@
+<Window x:Class="TiaTopologyEditor.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="TIA Topology Editor" Height="780" Width="1200" MinHeight="520" MinWidth="900">
+    <DockPanel>
+        <!-- Toolbar -->
+        <Border DockPanel.Dock="Top" Padding="8" Background="#FFF3F3F3" BorderBrush="#FFDDDDDD" BorderThickness="0,0,0,1">
+            <StackPanel>
+                <WrapPanel>
+                    <Button Content="New project…" Click="NewProject_Click" />
+                    <Button Content="Open project…" Click="OpenProject_Click" />
+                    <Button Content="New from export…" Click="FromExport_Click" />
+                    <Separator Width="12" Visibility="Hidden" />
+                    <Button x:Name="AddDeviceButton" Content="Add device from kit…" Click="AddDevice_Click" IsEnabled="False" FontWeight="Bold" />
+                    <Button x:Name="DeleteDeviceButton" Content="Delete device" Click="DeleteDevice_Click" IsEnabled="False" />
+                    <Separator Width="12" Visibility="Hidden" />
+                    <Button x:Name="CheckButton" Content="Check project" Click="Check_Click" IsEnabled="False" />
+                    <Button x:Name="ExportButton" Content="Export CSV…" Click="ExportCsv_Click" IsEnabled="False" />
+                </WrapPanel>
+                <DockPanel Margin="0,6,0,0">
+                    <TextBlock Text="Approved catalog:" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <Button DockPanel.Dock="Right" Content="…" Click="BrowseCatalog_Click" Margin="6,0,0,0" />
+                    <TextBlock x:Name="CatalogText" VerticalAlignment="Center" Foreground="#FF555555" />
+                </DockPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- Check results -->
+        <Border DockPanel.Dock="Bottom" BorderBrush="#FFDDDDDD" BorderThickness="0,1,0,0">
+            <DockPanel Height="150">
+                <TextBlock DockPanel.Dock="Top" x:Name="CheckHeader" Margin="8,4" FontWeight="Bold" Text="Check results" />
+                <ListBox x:Name="CheckList" BorderThickness="0">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Text}" Foreground="{Binding Brush}" TextWrapping="Wrap" />
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+        </Border>
+
+        <Border DockPanel.Dock="Bottom" Padding="8,3" Background="#FFF3F3F3">
+            <TextBlock x:Name="StatusText" TextWrapping="Wrap" Text="Open a project, create a new one, or start from an export." />
+        </Border>
+
+        <Grid Margin="6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="330" />
+                <ColumnDefinition Width="6" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <DockPanel Grid.Column="0">
+                <TextBlock DockPanel.Dock="Top" x:Name="ProjectText" FontWeight="Bold" Margin="0,0,0,4" TextTrimming="CharacterEllipsis" />
+                <TreeView x:Name="ProjectTree" SelectedItemChanged="ProjectTree_SelectedItemChanged" />
+            </DockPanel>
+
+            <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" />
+
+            <!-- Device detail -->
+            <DockPanel Grid.Column="2" x:Name="DevicePanel" IsEnabled="False">
+                <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,6,0,0">
+                    <Button Content="Save changes" Click="SaveDevice_Click" FontWeight="Bold" />
+                    <Button Content="Discard" Click="DiscardDevice_Click" />
+                    <TextBlock VerticalAlignment="Center" Foreground="#FF777777"
+                               Text="Grey fields come from the approved kit and cannot be changed." />
+                </StackPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="4,0">
+                        <TextBlock x:Name="DeviceTitle" FontSize="16" FontWeight="Bold" Margin="0,0,0,6" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="100" /><ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="16" />
+                                <ColumnDefinition Width="80" /><ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition /><RowDefinition /><RowDefinition />
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="Kit" VerticalAlignment="Center" />
+                            <TextBox Grid.Column="1" x:Name="KitBox" Style="{StaticResource Locked}" />
+                            <TextBlock Grid.Column="3" Text="Type" VerticalAlignment="Center" />
+                            <TextBox Grid.Column="4" x:Name="TypeBox" Style="{StaticResource Locked}" />
+                            <TextBlock Grid.Row="1" Text="Firmware" VerticalAlignment="Center" />
+                            <TextBox Grid.Row="1" Grid.Column="1" x:Name="FirmwareBox" Style="{StaticResource Locked}" />
+                            <TextBlock Grid.Row="1" Grid.Column="3" Text="Group" VerticalAlignment="Center" />
+                            <TextBox Grid.Row="1" Grid.Column="4" x:Name="GroupBox" Style="{StaticResource Locked}" />
+                            <TextBlock Grid.Row="2" Text="Comment" VerticalAlignment="Center" />
+                            <TextBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="4" x:Name="CommentBox" />
+                        </Grid>
+
+                        <TextBlock Text="Interfaces (IP and PROFINET name are free; subnet and IO system come from the kit)" FontWeight="Bold" Margin="0,12,0,4" />
+                        <DataGrid x:Name="InterfacesGrid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Interface" Binding="{Binding InterfaceItem}" IsReadOnly="True" Width="170" />
+                                <DataGridTextColumn Header="Subnet" Binding="{Binding Subnet}" IsReadOnly="True" Width="90" />
+                                <DataGridTextColumn Header="IO system" Binding="{Binding IoSystem}" IsReadOnly="True" Width="190" />
+                                <DataGridTextColumn Header="IP address" Binding="{Binding IpAddress}" Width="130" />
+                                <DataGridTextColumn Header="PROFINET name" Binding="{Binding PnDeviceName}" Width="*" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <TextBlock Text="Modules (from the kit)" FontWeight="Bold" Margin="0,12,0,4" />
+                        <DataGrid x:Name="ModulesGrid" IsReadOnly="True" AutoGenerateColumns="False" HeadersVisibility="Column" Background="#FFF7F7F7">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Module" Binding="{Binding ModuleName}" Width="200" />
+                                <DataGridTextColumn Header="Slot" Binding="{Binding Slot}" Width="50" />
+                                <DataGridTextColumn Header="Type" Binding="{Binding TypeKey}" Width="*" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <TextBlock Text="I/Q addresses (assigned automatically)" FontWeight="Bold" Margin="0,12,0,4" />
+                        <DataGrid x:Name="AddressesGrid" IsReadOnly="True" AutoGenerateColumns="False" HeadersVisibility="Column" Background="#FFF7F7F7">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Module" Binding="{Binding ModuleName}" Width="160" />
+                                <DataGridTextColumn Header="Submodule" Binding="{Binding SubModuleName}" Width="180" />
+                                <DataGridTextColumn Header="I/Q" Binding="{Binding IoType}" Width="40" />
+                                <DataGridTextColumn Header="Start" Binding="{Binding StartAddress}" Width="60" />
+                                <DataGridTextColumn Header="Bits" Binding="{Binding Length}" Width="60" />
+                                <DataGridTextColumn Header="Type identifier" Binding="{Binding TypeIdentifier}" Width="*" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <TextBlock x:Name="TagsText" Margin="0,10,0,0" Foreground="#FF555555" />
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</Window>

@@ -378,9 +378,22 @@ Steps:
   the kit passes the approval check and generates in TIA.
 
 #### E2 - Editor: hardware
-- [ ] New project (choose approved template) / open / import exports / export CSV.
-- [ ] Tree Subnets › Devices › Modules; add kit → name, IP, PROFINET name; locked fields read-only.
-- **Gate:** a project's hardware built only from kits.
+- [x] New project / open / new from export / export CSV. (Choosing an approved TIA template is
+      done at generation time, E4.)
+- [x] Tree Subnets › Devices › Modules; add kit → name, IP, PROFINET name; locked fields read-only.
+      First version 2026-11-12 (`Editor\TiaTopologyEditor.csproj`, net8.0-windows, built by
+      `build.bat`): catalog verified with the key **built into the app** (no override), project tied
+      to its recorded catalog version; tree (devices without kit in red); device detail with kit /
+      type / firmware / modules / I/Q greyed, comment + IP + PROFINET name per interface editable
+      (unique IP / name per subnet); add device from kit (fixed or modular: allowed module, name,
+      slot; extra interfaces e.g. CPU X2); delete device; check (approval + validation); export CSV.
+      Core: `ProjectEditService` (create empty, edit free fields, delete, check); kit copies now
+      create missing subnets from the kit and number new IO systems from 100; IP/name per interface.
+      Verified in Core: empty project → CPU (CAMPO 100 + DATOS 101) + SEW drive + ET200SP → check
+      0 errors / 0 warnings; duplicate IPs refused; delete removes all rows.
+      Security fix: `--generate-project-db` refuses `--public-key` (only the built-in key).
+      Not yet: rename a device, add/remove modules of an existing device (E3).
+- **Gate:** a project's hardware built only from kits. Passed: hands-on test by the user with the real catalog (2026-11-12).
 
 #### E3 - Editor: I/O tags
 - [ ] Grid with filters, paste from Excel, bulk address shift, range check against approved module ranges.
