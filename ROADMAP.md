@@ -367,9 +367,13 @@ Steps:
       Publish tab (folder, next version suggested from `current.txt`, private key, approved-files
       folder; warns if the key is not the one built into the apps) and Verify with the built-in key.
       Settings remembered in `%AppData%\TiaCatalogAdmin\settings.json`.
-      Tested hands-on by the administrator (2026-11-12): OK. Still open: templates/block library
-      are only a folder copied into the package (no per-file management yet); types only via
-      Catalog.csv import (no single add/remove).
+      Tested hands-on by the administrator (2026-11-12): OK.
+      Gaps closed (2026-11-12): **Types** tab add/edit/delete one type (key without spaces and type
+      identifier required; delete refused while a kit uses the type, also as allowed module);
+      **Files** tab for approved files kept in `<source>.files\{templates,blocks,other}` next to the
+      catalog source (add files, add a whole folder such as a TIA template project, remove, open
+      folder); every publish copies and signs them (also `--catalog-publish <source>.db`). The
+      Publish tab no longer asks for an extra folder.
 - **Gate:** first real signed catalog with the SEW kit; a project with a new SEW drive added from
   the kit passes the approval check and generates in TIA.
 

@@ -26,7 +26,6 @@ namespace TiaCatalogAdmin
             TagsGrid.ItemsSource = _tagRows;
             ShareRootBox.Text = _settings.ShareRoot ?? string.Empty;
             PrivateKeyBox.Text = _settings.PrivateKey ?? string.Empty;
-            ExtraFilesBox.Text = _settings.ExtraFiles ?? string.Empty;
 
             if (!string.IsNullOrWhiteSpace(_settings.SourcePath) && File.Exists(_settings.SourcePath))
                 OpenSource(_settings.SourcePath!);
@@ -100,6 +99,7 @@ namespace TiaCatalogAdmin
             List<KitDefinition> kits = CatalogDatabase.LoadKits(db);
             TypesGrid.ItemsSource = types;
             KitList.ItemsSource = kits.Select(k => new KitItem(k)).ToList();
+            ReloadFiles();
             Status($"{types.Count} types, {kits.Count} kits.");
 
             string? id = selectKitId ?? _kit?.Id;
@@ -206,6 +206,157 @@ namespace TiaCatalogAdmin
             }
         }
 
+        // ------------------------------------------------------------------ types
+
+        private void TypesGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (TypesGrid.SelectedItem is not CatalogEntry t)
+                return;
+            TypeKeyBox.Text = t.TypeKey;
+            TypeRoleBox.SelectedIndex = t.Role == CatalogItemRole.Root ? 0 : 1;
+            TypeMlfbBox.Text = t.Mlfb;
+            TypeTiaBox.Text = t.TiaVersion;
+            TypeIdentifierBox.Text = t.Identifier;
+            TypeDescriptionBox.Text = t.Description;
+        }
+
+        private void NewType_Click(object sender, RoutedEventArgs e)
+        {
+            TypesGrid.SelectedItem = null;
+            TypeKeyBox.Text = TypeMlfbBox.Text = TypeIdentifierBox.Text = TypeDescriptionBox.Text = string.Empty;
+            TypeTiaBox.Text = "21";
+            TypeRoleBox.SelectedIndex = 1;
+            TypeKeyBox.Focus();
+        }
+
+        private void SaveType_Click(object sender, RoutedEventArgs e)
+        {
+            if (_sourcePath == null)
+                return;
+            var type = new CatalogEntry
+            {
+                TypeKey = TypeKeyBox.Text.Trim(),
+                Role = TypeRoleBox.SelectedIndex == 0 ? CatalogItemRole.Root : CatalogItemRole.Module,
+                Mlfb = TypeMlfbBox.Text.Trim(),
+                TiaVersion = TypeTiaBox.Text.Trim(),
+                Identifier = TypeIdentifierBox.Text.Trim(),
+                Description = TypeDescriptionBox.Text.Trim(),
+            };
+            try
+            {
+                using SqliteConnection db = CatalogDatabase.Open(_sourcePath);
+                CatalogDatabase.SaveType(db, type);
+            }
+            catch (InvalidDataException ex)
+            {
+                Status(ex.Message, error: true);
+                return;
+            }
+            Reload();
+            Status($"Type '{type.TypeKey}' saved.");
+        }
+
+        private void DeleteType_Click(object sender, RoutedEventArgs e)
+        {
+            if (_sourcePath == null || TypesGrid.SelectedItem is not CatalogEntry t)
+                return;
+            if (MessageBox.Show(this, $"Delete type '{t.TypeKey}'?\n\nProjects that use it will stop passing the approval " +
+                                      "check once a version without it is published.",
+                    "Delete type", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                return;
+            try
+            {
+                using SqliteConnection db = CatalogDatabase.Open(_sourcePath);
+                CatalogDatabase.DeleteType(db, t.TypeKey);
+            }
+            catch (InvalidDataException ex)
+            {
+                Status(ex.Message, error: true);
+                return;
+            }
+            Reload();
+            Status($"Type '{t.TypeKey}' deleted.");
+        }
+
+        // ------------------------------------------------------------------ approved files
+
+        private void ReloadFiles()
+        {
+            if (_sourcePath == null)
+                return;
+            List<CatalogSourceFile> files = CatalogSourceFiles.List(_sourcePath);
+            FilesGrid.ItemsSource = files.Select(f => new FileRow(f)).ToList();
+            string folder = CatalogSourceFiles.FolderFor(_sourcePath);
+            FilesFolderText.Text = $"Approved files in {folder} (TIA template projects, block library, other documents). " +
+                                   "They are copied and signed into every published version.";
+            PublishFilesText.Text = $"{files.Count} file(s), {files.Sum(f => f.Size) / 1048576.0:0.0} MB (from the Files tab)";
+        }
+
+        private string FileCategory => (FileCategoryBox.SelectedItem as ComboBoxItem)?.Content as string ?? "other";
+
+        private void AddFiles_Click(object sender, RoutedEventArgs e)
+        {
+            if (_sourcePath == null)
+                return;
+            var dialog = new OpenFileDialog { Multiselect = true, Title = $"Add approved files to '{FileCategory}'" };
+            if (dialog.ShowDialog(this) != true)
+                return;
+            try
+            {
+                List<string> added = CatalogSourceFiles.AddFiles(_sourcePath, FileCategory, dialog.FileNames);
+                Status($"{added.Count} file(s) added to '{FileCategory}'. Publish a new version to distribute them.");
+            }
+            catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is UnauthorizedAccessException)
+            {
+                Status(ex.Message, error: true);
+            }
+            ReloadFiles();
+        }
+
+        private void AddFolder_Click(object sender, RoutedEventArgs e)
+        {
+            if (_sourcePath == null)
+                return;
+            var dialog = new OpenFolderDialog { Title = $"Add a folder to '{FileCategory}' (e.g. a TIA template project)" };
+            if (dialog.ShowDialog(this) != true)
+                return;
+            try
+            {
+                int count = CatalogSourceFiles.AddFolder(_sourcePath, FileCategory, dialog.FolderName);
+                Status($"Folder '{Path.GetFileName(dialog.FolderName)}' added to '{FileCategory}' ({count} files). Publish a new version to distribute it.");
+            }
+            catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is UnauthorizedAccessException)
+            {
+                Status(ex.Message, error: true);
+            }
+            ReloadFiles();
+        }
+
+        private void RemoveFile_Click(object sender, RoutedEventArgs e)
+        {
+            if (_sourcePath == null)
+                return;
+            List<FileRow> rows = FilesGrid.SelectedItems.Cast<FileRow>().ToList();
+            if (rows.Count == 0)
+                return;
+            if (MessageBox.Show(this, $"Remove {rows.Count} file(s) from the approved files?", "Remove",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                return;
+            foreach (FileRow row in rows)
+                CatalogSourceFiles.Remove(_sourcePath, row.Path);
+            ReloadFiles();
+            Status($"{rows.Count} file(s) removed. Publish a new version to apply it.");
+        }
+
+        private void OpenFilesFolder_Click(object sender, RoutedEventArgs e)
+        {
+            if (_sourcePath == null)
+                return;
+            string folder = CatalogSourceFiles.FolderFor(_sourcePath);
+            Directory.CreateDirectory(folder);
+            System.Diagnostics.Process.Start("explorer.exe", folder);
+        }
+
         // ------------------------------------------------------------------ publish
 
         private void BrowseShare_Click(object sender, RoutedEventArgs e)
@@ -225,13 +376,6 @@ namespace TiaCatalogAdmin
                 PrivateKeyBox.Text = dialog.FileName;
         }
 
-        private void BrowseExtra_Click(object sender, RoutedEventArgs e)
-        {
-            var dialog = new OpenFolderDialog { Title = "Folder with approved files (templates, block library)" };
-            if (dialog.ShowDialog(this) == true)
-                ExtraFilesBox.Text = dialog.FolderName;
-        }
-
         private void Publish_Click(object sender, RoutedEventArgs e)
         {
             if (_sourcePath == null)
@@ -239,7 +383,6 @@ namespace TiaCatalogAdmin
             string share = ShareRootBox.Text.Trim();
             string version = VersionBox.Text.Trim();
             string keyPath = PrivateKeyBox.Text.Trim();
-            string? extra = string.IsNullOrWhiteSpace(ExtraFilesBox.Text) ? null : ExtraFilesBox.Text.Trim();
             if (share.Length == 0 || version.Length == 0 || keyPath.Length == 0)
             {
                 Log("Fill in the catalog folder, the new version and the private key.");
@@ -248,7 +391,6 @@ namespace TiaCatalogAdmin
 
             _settings.ShareRoot = share;
             _settings.PrivateKey = keyPath;
-            _settings.ExtraFiles = extra;
             _settings.Save();
 
             if (MessageBox.Show(this, $"Publish catalog version {version} to\n{share}\n\nIt becomes the current version for every user.",
@@ -258,7 +400,8 @@ namespace TiaCatalogAdmin
             try
             {
                 CatalogKey key = CatalogKey.Load(keyPath);
-                string package = ApprovedCatalog.PublishFromSource(_sourcePath, version, share, key, Environment.UserName, extra);
+                // Approved files (Files tab) are taken from <source>.files automatically.
+                string package = ApprovedCatalog.PublishFromSource(_sourcePath, version, share, key, Environment.UserName);
                 CatalogVerification check = ApprovedCatalog.Verify(package, key.PublicOnly());
                 Log($"Published {package}");
                 Log($"  key {key.KeyId}, {check.Manifest?.Files.Count ?? 0} file(s), verification {(check.IsValid ? "OK" : "FAILED: " + string.Join("; ", check.Errors))}");
@@ -327,6 +470,22 @@ namespace TiaCatalogAdmin
             public KitDefinition Kit { get; }
             public string Display => $"{Kit.Id}  —  {Kit.Name}{(Kit.IsModular ? "  [modular]" : string.Empty)}";
         }
+    }
+
+    public sealed class FileRow
+    {
+        public FileRow(CatalogSourceFile file)
+        {
+            Path = file.Path;
+            Category = file.Category;
+            SizeKb = Math.Max(1, (file.Size + 1023) / 1024);
+            Modified = file.ModifiedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
+        }
+
+        public string Path { get; }
+        public string Category { get; }
+        public long SizeKb { get; }
+        public string Modified { get; }
     }
 
     /// <summary>Editable row for an allowed module (limits only; type and ranges stay as derived).</summary>

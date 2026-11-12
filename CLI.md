@@ -610,6 +610,11 @@ TiaOpennessApp --assign-kits <project.db> <approvedCatalogRoot>
 Un kit fixa la **longitud** de cada rang I/Q; l'adreça d'inici de cada còpia és la
 primera lliure de l'IO system. Els blocs de programa encara no formen part dels kits.
 
+**Fitxers aprovats** (plantilles TIA, biblioteca de blocs, altres documents): es guarden a
+la carpeta `<font>.files\templates`, `\blocks` i `\other`, al costat de la base de dades font
+(p. ex. `catalog-source.files\` per a `catalog-source.db`). Es gestionen a la pestanya *Files*
+de TiaCatalogAdmin. `--catalog-publish <font>.db …` els copia i els signa a cada versió.
+
 **Comprovació d'aprovació amb kits:** si el catàleg té kits, cada dispositiu ha d'estar
 enllaçat a un kit aprovat (columna `KitId` de `Devices.csv` / `devices.kit_id`) i coincidir-hi
 en els camps bloquejats: tipus, firmware, mòduls i slots, interfícies (subxarxa i IO system) i

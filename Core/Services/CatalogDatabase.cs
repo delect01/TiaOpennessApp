@@ -107,6 +107,37 @@ namespace TiaOpennessApp.Services
             return (added, updated);
         }
 
+        /// <summary>Adds or updates one type after checking its fields.</summary>
+        public static void SaveType(SqliteConnection connection, CatalogEntry type)
+        {
+            var errors = new List<string>();
+            if (string.IsNullOrWhiteSpace(type.TypeKey) || type.TypeKey.Any(char.IsWhiteSpace))
+                errors.Add("Type key is required and cannot contain spaces.");
+            if (string.IsNullOrWhiteSpace(type.Identifier))
+                errors.Add("Type identifier is required (e.g. 'OrderNumber:6ES7 515-2FN03-0AB0/V3.0' or 'GSD:...').");
+            if (errors.Count > 0)
+                throw new InvalidDataException($"Type '{type.TypeKey}' is not valid: {string.Join(" ", errors)}");
+            UpsertTypes(connection, new[] { type });
+        }
+
+        /// <summary>Kits that use a type (as device type, fixed module or allowed module).</summary>
+        public static List<string> KitsUsingType(SqliteConnection connection, string typeKey) =>
+            LoadKits(connection)
+                .Where(k => string.Equals(k.DeviceTypeKey, typeKey, StringComparison.OrdinalIgnoreCase)
+                            || k.Modules.Any(m => string.Equals(m.TypeKey, typeKey, StringComparison.OrdinalIgnoreCase))
+                            || k.AllowedModules.Any(o => string.Equals(o.TypeKey, typeKey, StringComparison.OrdinalIgnoreCase)))
+                .Select(k => k.Id)
+                .ToList();
+
+        /// <summary>Deletes a type; refused while any kit uses it.</summary>
+        public static void DeleteType(SqliteConnection connection, string typeKey)
+        {
+            List<string> users = KitsUsingType(connection, typeKey);
+            if (users.Count > 0)
+                throw new InvalidDataException($"Type '{typeKey}' is used by kit(s) {string.Join(", ", users)}; change or delete those kits first.");
+            ExecuteCount(connection, "DELETE FROM types WHERE type_key = @k;", ("@k", typeKey));
+        }
+
         public static List<CatalogEntry> LoadTypes(SqliteConnection connection)
         {
             var types = new List<CatalogEntry>();

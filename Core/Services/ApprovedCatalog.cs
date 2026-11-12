@@ -279,6 +279,10 @@ namespace TiaOpennessApp.Services
             Directory.CreateDirectory(staging);
             try
             {
+                // Approved files managed with the catalog source (<source>.files\templates, blocks, other).
+                string sourceFiles = CatalogSourceFiles.FolderFor(sourceDb);
+                if (Directory.Exists(sourceFiles))
+                    CopyDirectory(sourceFiles, staging);
                 if (!string.IsNullOrWhiteSpace(extraFilesDir))
                     CopyDirectory(extraFilesDir!, staging);
 
