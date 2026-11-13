@@ -359,7 +359,7 @@ Steps:
       Note: a copy from a newer catalog version than the one recorded in the project makes the
       project fail approval until it is upgraded (E4 "upgrade to current catalog").
 - [~] E1.4 `TiaCatalogAdmin` (WPF): types, kits, templates/block library list, publish.
-      First version 2026-11-12 (`CatalogAdmin\TiaCatalogAdmin.csproj`, net8.0-windows, uses Core;
+      First version 2026-11-12 (`CatalogAdmin\TiaCatalogAdmin.csproj`, net10.0-windows, uses Core;
       built by `build.bat`): open/create the catalog source, import types from Catalog.csv; kit
       list + detail (name, description, firmware, comment editable; fixed part read-only; allowed
       modules with min/max slot and max count; tag templates editable); "New kit from device"
@@ -381,7 +381,7 @@ Steps:
 - [x] New project / open / new from export / export CSV. (Choosing an approved TIA template is
       done at generation time, E4.)
 - [x] Tree Subnets › Devices › Modules; add kit → name, IP, PROFINET name; locked fields read-only.
-      First version 2026-11-12 (`Editor\TiaTopologyEditor.csproj`, net8.0-windows, built by
+      First version 2026-11-12 (`Editor\TiaTopologyEditor.csproj`, net10.0-windows, built by
       `build.bat`): catalog verified with the key **built into the app** (no override), project tied
       to its recorded catalog version; tree (devices without kit in red); device detail with kit /
       type / firmware / modules / I/Q greyed, comment + IP + PROFINET name per interface editable
@@ -396,8 +396,25 @@ Steps:
 - **Gate:** a project's hardware built only from kits. Passed: hands-on test by the user with the real catalog (2026-11-12).
 
 #### E3 - Editor: I/O tags
-- [ ] Grid with filters, paste from Excel, bulk address shift, range check against approved module ranges.
-- **Gate:** tag list complete and validated.
+- [x] Grid with filters, paste from Excel, bulk address shift, range check against approved module ranges.
+- [x] Device changes left from E2: rename a device; add / remove modules of an existing modular copy.
+      Done 2026-11-12. Core `TagService` (validate, save all in one transaction, paste
+      `Name⇥Type⇥Address[⇥Comment⇥Table]`, shift by bytes): name ≤128 chars without `"`, unique per
+      PLC; type/address width (Bool → `%I10.3`, Int → `%IW20`, DInt → `%ID8`...); address must lie in
+      an approved I/Q range of the PLC's IO systems, and the owning device/module is derived from it.
+      **Decision (user):** that rule is an **error for new or changed tags** and only a **warning for
+      existing unchanged tags** (the real project has 15 tags without hardware behind them, which TIA
+      allows); Check project lists them as warnings. `ProjectEditService.RenameDevice` (FK cascade +
+      module/submodule names + default PROFINET name + optional tag names) and `RemoveModule`
+      (fixed modules refused, tags block unless removed with them); `KitInstanceService.AddModule`
+      (allowed type, slot free/in range, max count, next free I/Q, kit re-check).
+      Editor: "I/O tags…" window (filters PLC/device/table/search, add, delete, paste, shift,
+      validate, save, issues list with go-to-row, unsaved-changes prompt), device buttons Rename…,
+      Tags of this device…, Add module…, Remove module.
+      Verified in Core on the real project copy: 650 tags → 0 errors / 15 warnings; changed tag out of
+      range → error; new valid tag linked to `ETH04/ETH04_6`; rename ETH05→ETH07 keeps kit + 87 tags;
+      add DI16 slot 30 → `I10`; removal rules; check 0 errors.
+- **Gate:** tag list complete and validated. Pending hands-on test of the screens.
 
 #### E4 - Generation + packaging
 - [ ] Validate / Generate buttons (runs `TiaOpennessApp`, live log); catalog upgrade.
@@ -407,6 +424,84 @@ Steps:
 ### Open points
 - Exact kit content (proposal above) to be confirmed with the first real kit.
 - Change history: start with an automatic `project.db` backup before each generation.
+
+---
+
+## R - Reorganization: one app, database-first (agreed 2026-11-13)
+
+Goal: replace the three current programs (console menu, `TiaCatalogAdmin`,
+`TiaTopologyEditor`) with **one WPF application** (working name **TIAO**).
+Every TIA artefact (hardware, catalog, program) is stored in a **SQLite .db**
+first; CSV becomes an optional conversion. E4 (generation from the editor,
+packaging) is absorbed by this section.
+
+### Decisions
+
+| Topic | Decision |
+|---|---|
+| Single app | One WPF GUI holds every main function; the console text menu disappears |
+| CLI | **Every** function (main and secondary) stays runnable from the CLI |
+| Architecture | GUI = WPF **.NET 10** (Fluent theme). TIA work runs in a **net48 engine** process (today's `TiaOpennessApp`, which is also the CLI) — Openness V21 ships only `PublicAPI\V21\net48`. The GUI starts the engine and shows its log live |
+| Roles | Same install for everybody; **admin functions enabled only in Admin mode** (catalog, publish, free extract/generate). Users: editor + generate from their own project |
+| Data root | `%USERPROFILE%\Documents\TIAO` (configurable) |
+| Multiple projects | One subfolder / file per TIA project (no overwriting) |
+
+### Data layout
+
+```
+TIAO\
+  Hardware\  <Project>.db                 devices, modules, subnets, interfaces, I/Q, tags (schema v3)
+  Catalog\   <Catalog>.db (+ .files\)     hardware module catalog (+ kits), built directly from TIA
+  Program\   <Project>\ProgramBlocks.db   program structure: folders, blocks, number, type, language, safety, F-group…
+             <Project>\blocks\…\<Block>.xml   SimaticML as exported by TIA (folder tree preserved)
+  Exports\   <Project>\*.csv              .db <-> CSV conversions (both directions)
+```
+
+### Main functions
+
+| Section | Function | Direction |
+|---|---|---|
+| Hardware | Extract devices + modules from a TIA project | TIA → `Hardware\<P>.db` |
+| Hardware | Generate the TIA hardware project | `Hardware\<P>.db` → TIA |
+| Catalog | Generate the hardware module catalog | TIA → `Catalog\<C>.db` |
+| Catalog | Types, kits, files, publish (today's `TiaCatalogAdmin`) — admin | |
+| Program | Extract program blocks + structure | TIA → `ProgramBlocks.db` + XML |
+| Program | Generate the TIA program | `ProgramBlocks.db` + XML → TIA |
+| Conversions | .db → CSV and CSV → .db | `Exports\<P>\` |
+| Editor | Project editor from kits (today's `TiaTopologyEditor`) | |
+| *Future* | Program-block catalog (.db) + program editor (like the topology editor) | |
+
+### Phases (proposal)
+
+#### R0 - Data root + settings
+- [ ] `TiaoPaths` in Core: root (configurable), per-project paths for Hardware/Catalog/Program/Exports.
+- [ ] Shared settings file for GUI and engine.
+
+#### R1 - Engine: hardware + catalog to .db, conversions
+- [ ] Extract hardware directly to `Hardware\<P>.db` (no intermediate CSV).
+- [ ] Generate TIA hardware from `Hardware\<P>.db` (today's option 3 pipeline, DB input).
+- [ ] Hardware catalog from TIA directly to `Catalog\<C>.db`.
+- [ ] `.db` ↔ CSV in `Exports\<P>\`.
+- [ ] Engine output protocol (progress/log lines + exit code) usable by the GUI.
+
+#### R2 - Engine: program blocks
+- [ ] `ProgramBlocks.db` schema (folders, blocks, metadata, XML file path, hash).
+- [ ] Extract: export every block as SimaticML into `blocks\` keeping the folder tree.
+- [ ] Generate: import from the .db into TIA (reuses option 6: safety, F-runtime group, instance DBs, numbering).
+
+#### R3 - Unified WPF app
+- [ ] Shell with navigation (Hardware, Catalog, Program, Conversions, Editor) running the engine with live log.
+- [ ] Move `TiaCatalogAdmin` and `TiaTopologyEditor` screens into it; Admin mode.
+- [ ] Remove the old apps and the console text menu.
+
+#### R4 - Packaging (was E4)
+- [ ] Installer: GUI + engine; .NET 10 Desktop Runtime prerequisite.
+- **Gate:** end-to-end: TIA → .db → TIA for hardware and program; new project from kits → generated TIA project compiles.
+
+### Open points
+- How Admin mode is detected (private key present, admin list, Windows group…).
+- Final app name (working name TIAO).
+- Whether a hardware `.db` and its `ProgramBlocks.db` should be linked as one "project".
 
 ---
 

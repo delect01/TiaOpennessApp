@@ -3,20 +3,12 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
-        <Style TargetType="Button">
-            <Setter Property="Padding" Value="10,3" />
-            <Setter Property="Margin" Value="0,0,6,0" />
-        </Style>
-        <Style TargetType="TextBox">
-            <Setter Property="Margin" Value="0,2" />
-        </Style>
-        <!-- Locked fields (come from the kit) -->
-        <Style x:Key="Locked" TargetType="TextBox">
-            <Setter Property="IsReadOnly" Value="True" />
-            <Setter Property="Background" Value="#FFEFEFEF" />
-            <Setter Property="Foreground" Value="#FF666666" />
-            <Setter Property="Margin" Value="0,2" />
-            <Setter Property="ToolTip" Value="Locked: defined by the approved kit" />
-        </Style>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <!-- Windows 11 Fluent theme (follows the system light/dark mode), then the shared app styles -->
+                <ResourceDictionary Source="pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.xaml" />
+                <ResourceDictionary Source="Theme.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
     </Application.Resources>
 </Application>

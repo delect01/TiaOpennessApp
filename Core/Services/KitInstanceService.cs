@@ -297,6 +297,114 @@ namespace TiaOpennessApp.Services
         }
 
         /// <summary>Byte ranges already used per I / Q in the IO system of <paramref name="io"/>.</summary>
+        /// <summary>
+        /// Adds one allowed module to an existing copy of a modular kit, with its I/Q ranges at the first
+        /// free addresses. The device must still match its kit afterwards.
+        /// </summary>
+        public static KitCopyResult AddModule(string projectDb, ApprovedCatalog catalog, string deviceName, KitModuleChoice choice)
+        {
+            var result = new KitCopyResult();
+            GenerationDocument doc = new DbGenerationReader(projectDb).Read().Document;
+            DeviceSpec? device = doc.Devices.FirstOrDefault(d => Same(d.DeviceName, deviceName));
+            KitDefinition? kit = device?.KitId == null ? null : catalog.FindKit(device.KitId);
+            if (device == null || kit == null)
+            {
+                result.Errors.Add($"Device '{deviceName}' is not linked to a kit of catalog v{catalog.Version}.");
+                return result;
+            }
+            if (!kit.IsModular)
+            {
+                result.Errors.Add($"Kit '{kit.Id}' has a fixed layout; modules cannot be added.");
+                return result;
+            }
+            KitModuleOption? option = kit.AllowedModules.FirstOrDefault(o => Same(o.Name, choice.Option));
+            if (option == null)
+            {
+                result.Errors.Add($"Module '{choice.Option}' is not allowed in kit '{kit.Id}'.");
+                return result;
+            }
+
+            string name = device.DeviceName;
+            string moduleName = KitService.Expand(choice.ModuleName, name).Trim();
+            List<ModuleSpec> modules = doc.Modules.Where(m => Same(m.Device, name)).ToList();
+            List<ModuleAddressSpec> ranges = doc.ModuleAddresses.Where(a => Same(a.Device, name)).ToList();
+            bool gsd = string.IsNullOrWhiteSpace(option.TypeKey);
+
+            if (moduleName.Length == 0 || modules.Any(m => Same(m.ModuleName, moduleName)) || ranges.Any(a => Same(a.ModuleName, moduleName)))
+                result.Errors.Add($"Module name '{moduleName}' is empty or already used on '{name}'.");
+            if (!gsd && choice.Slot == null)
+                result.Errors.Add($"Module '{moduleName}' ({option.TypeKey}) needs a slot.");
+            if (choice.Slot != null && modules.Any(m => m.Slot == choice.Slot))
+                result.Errors.Add($"Slot {choice.Slot} is already used on '{name}'.");
+            if (choice.Slot != null && ((option.MinSlot != null && choice.Slot < option.MinSlot) || (option.MaxSlot != null && choice.Slot > option.MaxSlot)))
+                result.Errors.Add($"Slot {choice.Slot} is outside {option.MinSlot}..{option.MaxSlot} for '{option.Name}'.");
+            if (!gsd && option.MaxCount != null && modules.Count(m => Same(m.TypeKey, option.TypeKey)) >= option.MaxCount)
+                result.Errors.Add($"At most {option.MaxCount} module(s) '{option.Name}' allowed.");
+            if (!result.Success)
+                return result;
+
+            InterfaceSpec? io = doc.Interfaces.FirstOrDefault(i => Same(i.Device, name) && i.MasterIoSystem.Length > 0);
+            var used = UsedRanges(doc, io);
+            var newModule = gsd ? null : new ModuleSpec { Device = name, ModuleName = moduleName, Slot = choice.Slot, TypeKey = option.TypeKey };
+            var newRanges = new List<ModuleAddressSpec>();
+            foreach (var group in option.Addresses.GroupBy(a => a.SubModuleName))
+            {
+                List<KitAddress> list = group.ToList();
+                int start = FirstFreeCommonStart(used, list);
+                foreach (KitAddress r in list)
+                {
+                    used[r.IoType].Add((start, start + (r.LengthBits + 7) / 8 - 1));
+                    newRanges.Add(new ModuleAddressSpec
+                    {
+                        Device = name,
+                        ModuleName = moduleName,
+                        SubModuleName = KitService.Expand(group.Key, name).Replace(KitDefinition.ModulePlaceholder, moduleName),
+                        TypeIdentifier = r.TypeIdentifier,
+                        IoType = r.IoType,
+                        StartAddress = start,
+                        Length = r.LengthBits,
+                    });
+                }
+            }
+
+            // The device with the new module must still be a valid copy of its kit.
+            var check = new GenerationDocument();
+            check.Devices.Add(device);
+            check.Interfaces.AddRange(doc.Interfaces.Where(i => Same(i.Device, name)));
+            check.Modules.AddRange(modules);
+            if (newModule != null)
+                check.Modules.Add(newModule);
+            check.ModuleAddresses.AddRange(ranges.Concat(newRanges));
+            foreach (string diff in KitMatcher.Compare(check, device, kit))
+                result.Errors.Add($"Internal check failed: {diff}");
+            if (!result.Success)
+                return result;
+
+            using (SqliteConnection db = ProjectDatabase.Open(projectDb))
+            using (SqliteTransaction tx = db.BeginTransaction())
+            {
+                if (newModule != null)
+                {
+                    CatalogEntry? t = catalog.FindType(newModule.TypeKey);
+                    if (t != null)
+                        Exec(db, tx, "INSERT OR IGNORE INTO catalog (type_key, mlfb, tia_version, description, role, identifier) VALUES (@a, @b, @c, @d, @e, @f);",
+                            t.TypeKey, t.Mlfb, t.TiaVersion, t.Description, t.Role.ToString(), t.Identifier);
+                    Exec(db, tx, "INSERT INTO modules (device, module_name, slot, type_key, comment) VALUES (@a, @b, @c, @d, @e);",
+                        name, newModule.ModuleName, newModule.Slot, newModule.TypeKey, null);
+                    result.Created.Add($"module {newModule.ModuleName} slot {newModule.Slot} {newModule.TypeKey}");
+                }
+                foreach (ModuleAddressSpec a in newRanges)
+                {
+                    Exec(db, tx, "INSERT INTO module_addresses (device, module_name, sub_module_name, type_identifier, io_type, start_address, length) VALUES (@a, @b, @c, @d, @e, @f, @g);",
+                        a.Device, a.ModuleName, a.SubModuleName, a.TypeIdentifier, a.IoType, a.StartAddress, a.Length);
+                    result.Created.Add($"address {a.ModuleName}/{a.SubModuleName} {a.IoType}{a.StartAddress} ({a.Length} bits)");
+                }
+                tx.Commit();
+            }
+            SqliteConnection.ClearAllPools();
+            return result;
+        }
+
         private static Dictionary<string, List<(int First, int Last)>> UsedRanges(GenerationDocument doc, InterfaceSpec? io)
         {
             var used = new Dictionary<string, List<(int, int)>> { ["I"] = new List<(int, int)>(), ["Q"] = new List<(int, int)>() };

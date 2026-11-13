@@ -4,31 +4,37 @@
         Title="TIA Topology Editor" Height="780" Width="1200" MinHeight="520" MinWidth="900">
     <DockPanel>
         <!-- Toolbar -->
-        <Border DockPanel.Dock="Top" Padding="8" Background="#FFF3F3F3" BorderBrush="#FFDDDDDD" BorderThickness="0,0,0,1">
+        <Border DockPanel.Dock="Top" Style="{StaticResource CommandBar}">
             <StackPanel>
                 <WrapPanel>
                     <Button Content="New project…" Click="NewProject_Click" />
                     <Button Content="Open project…" Click="OpenProject_Click" />
                     <Button Content="New from export…" Click="FromExport_Click" />
-                    <Separator Width="12" Visibility="Hidden" />
-                    <Button x:Name="AddDeviceButton" Content="Add device from kit…" Click="AddDevice_Click" IsEnabled="False" FontWeight="Bold" />
+                    <Rectangle Style="{StaticResource BarSeparator}" />
+                    <Button x:Name="AddDeviceButton" Content="Add device from kit…" Click="AddDevice_Click" IsEnabled="False" Style="{StaticResource PrimaryButton}" />
                     <Button x:Name="DeleteDeviceButton" Content="Delete device" Click="DeleteDevice_Click" IsEnabled="False" />
-                    <Separator Width="12" Visibility="Hidden" />
+                    <Rectangle Style="{StaticResource BarSeparator}" />
+                    <Button x:Name="TagsButton" Content="I/O tags…" Click="Tags_Click" IsEnabled="False" Style="{StaticResource PrimaryButton}" />
+                    <Rectangle Style="{StaticResource BarSeparator}" />
                     <Button x:Name="CheckButton" Content="Check project" Click="Check_Click" IsEnabled="False" />
                     <Button x:Name="ExportButton" Content="Export CSV…" Click="ExportCsv_Click" IsEnabled="False" />
                 </WrapPanel>
                 <DockPanel Margin="0,6,0,0">
                     <TextBlock Text="Approved catalog:" VerticalAlignment="Center" Margin="0,0,6,0" />
                     <Button DockPanel.Dock="Right" Content="…" Click="BrowseCatalog_Click" Margin="6,0,0,0" />
-                    <TextBlock x:Name="CatalogText" VerticalAlignment="Center" Foreground="#FF555555" />
+                    <TextBlock x:Name="CatalogText" VerticalAlignment="Center" Style="{StaticResource SecondaryText}" />
                 </DockPanel>
             </StackPanel>
         </Border>
 
+        <Border DockPanel.Dock="Bottom" Style="{StaticResource StatusBar}">
+            <TextBlock x:Name="StatusText" TextWrapping="Wrap" Text="Open a project, create a new one, or start from an export." />
+        </Border>
+
         <!-- Check results -->
-        <Border DockPanel.Dock="Bottom" BorderBrush="#FFDDDDDD" BorderThickness="0,1,0,0">
+        <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
             <DockPanel Height="150">
-                <TextBlock DockPanel.Dock="Top" x:Name="CheckHeader" Margin="8,4" FontWeight="Bold" Text="Check results" />
+                <TextBlock DockPanel.Dock="Top" x:Name="CheckHeader" Margin="8,4" FontWeight="SemiBold" Text="Check results" />
                 <ListBox x:Name="CheckList" BorderThickness="0">
                     <ListBox.ItemTemplate>
                         <DataTemplate>
@@ -39,10 +45,6 @@
             </DockPanel>
         </Border>
 
-        <Border DockPanel.Dock="Bottom" Padding="8,3" Background="#FFF3F3F3">
-            <TextBlock x:Name="StatusText" TextWrapping="Wrap" Text="Open a project, create a new one, or start from an export." />
-        </Border>
-
         <Grid Margin="6">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="330" />
@@ -51,7 +53,7 @@
             </Grid.ColumnDefinitions>
 
             <DockPanel Grid.Column="0">
-                <TextBlock DockPanel.Dock="Top" x:Name="ProjectText" FontWeight="Bold" Margin="0,0,0,4" TextTrimming="CharacterEllipsis" />
+                <TextBlock DockPanel.Dock="Top" x:Name="ProjectText" FontWeight="SemiBold" Margin="0,0,0,4" TextTrimming="CharacterEllipsis" />
                 <TreeView x:Name="ProjectTree" SelectedItemChanged="ProjectTree_SelectedItemChanged" />
             </DockPanel>
 
@@ -60,14 +62,20 @@
             <!-- Device detail -->
             <DockPanel Grid.Column="2" x:Name="DevicePanel" IsEnabled="False">
                 <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,6,0,0">
-                    <Button Content="Save changes" Click="SaveDevice_Click" FontWeight="Bold" />
+                    <Button Content="Save changes" Click="SaveDevice_Click" Style="{StaticResource PrimaryButton}" />
                     <Button Content="Discard" Click="DiscardDevice_Click" />
-                    <TextBlock VerticalAlignment="Center" Foreground="#FF777777"
+                    <TextBlock VerticalAlignment="Center" Style="{StaticResource SecondaryText}"
                                Text="Grey fields come from the approved kit and cannot be changed." />
                 </StackPanel>
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="4,0">
-                        <TextBlock x:Name="DeviceTitle" FontSize="16" FontWeight="Bold" Margin="0,0,0,6" />
+                        <DockPanel Margin="0,0,0,6">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Content="Rename…" Click="Rename_Click" />
+                                <Button Content="Tags of this device…" Click="DeviceTags_Click" Margin="0" />
+                            </StackPanel>
+                            <TextBlock x:Name="DeviceTitle" Style="{StaticResource TitleText}" VerticalAlignment="Center" />
+                        </DockPanel>
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="100" /><ColumnDefinition Width="*" />
@@ -89,7 +97,7 @@
                             <TextBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="4" x:Name="CommentBox" />
                         </Grid>
 
-                        <TextBlock Text="Interfaces (IP and PROFINET name are free; subnet and IO system come from the kit)" FontWeight="Bold" Margin="0,12,0,4" />
+                        <TextBlock Text="Interfaces (IP and PROFINET name are free; subnet and IO system come from the kit)" Style="{StaticResource SectionHeader}" />
                         <DataGrid x:Name="InterfacesGrid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Interface" Binding="{Binding InterfaceItem}" IsReadOnly="True" Width="170" />
@@ -100,8 +108,15 @@
                             </DataGrid.Columns>
                         </DataGrid>
 
-                        <TextBlock Text="Modules (from the kit)" FontWeight="Bold" Margin="0,12,0,4" />
-                        <DataGrid x:Name="ModulesGrid" IsReadOnly="True" AutoGenerateColumns="False" HeadersVisibility="Column" Background="#FFF7F7F7">
+                        <DockPanel Margin="0,12,0,4">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" x:Name="ModuleButtons">
+                                <Button Content="Add module…" Click="AddModule_Click" />
+                                <Button Content="Remove module" Click="RemoveModule_Click" Margin="0"
+                                        ToolTip="Select the module in the Modules list (or a GSD submodule in the I/Q list)" />
+                            </StackPanel>
+                            <TextBlock Text="Modules (from the kit)" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <DataGrid x:Name="ModulesGrid" IsReadOnly="True" AutoGenerateColumns="False" HeadersVisibility="Column">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Module" Binding="{Binding ModuleName}" Width="200" />
                                 <DataGridTextColumn Header="Slot" Binding="{Binding Slot}" Width="50" />
@@ -109,8 +124,8 @@
                             </DataGrid.Columns>
                         </DataGrid>
 
-                        <TextBlock Text="I/Q addresses (assigned automatically)" FontWeight="Bold" Margin="0,12,0,4" />
-                        <DataGrid x:Name="AddressesGrid" IsReadOnly="True" AutoGenerateColumns="False" HeadersVisibility="Column" Background="#FFF7F7F7">
+                        <TextBlock Text="I/Q addresses (assigned automatically)" Style="{StaticResource SectionHeader}" />
+                        <DataGrid x:Name="AddressesGrid" IsReadOnly="True" AutoGenerateColumns="False" HeadersVisibility="Column">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Module" Binding="{Binding ModuleName}" Width="160" />
                                 <DataGridTextColumn Header="Submodule" Binding="{Binding SubModuleName}" Width="180" />
@@ -121,7 +136,7 @@
                             </DataGrid.Columns>
                         </DataGrid>
 
-                        <TextBlock x:Name="TagsText" Margin="0,10,0,0" Foreground="#FF555555" />
+                        <TextBlock x:Name="TagsText" Margin="0,10,0,0" Style="{StaticResource SecondaryText}" />
                     </StackPanel>
                 </ScrollViewer>
             </DockPanel>

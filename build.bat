@@ -7,14 +7,14 @@ if errorlevel 1 (
     exit /b 1
 )
 echo.
-echo Compilant TiaCatalogAdmin (CatalogAdmin\bin\Debug\net8.0-windows\TiaCatalogAdmin.exe)...
+echo Compilant TiaCatalogAdmin (CatalogAdmin\bin\Debug\net10.0-windows\TiaCatalogAdmin.exe)...
 dotnet build CatalogAdmin\TiaCatalogAdmin.csproj -c Debug
 if errorlevel 1 (
     pause
     exit /b 1
 )
 echo.
-echo Compilant TiaTopologyEditor (Editor\bin\Debug\net8.0-windows\TiaTopologyEditor.exe)...
+echo Compilant TiaTopologyEditor (Editor\bin\Debug\net10.0-windows\TiaTopologyEditor.exe)...
 dotnet build Editor\TiaTopologyEditor.csproj -c Debug
 if errorlevel 1 (
     pause

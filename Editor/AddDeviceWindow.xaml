@@ -15,14 +15,14 @@
         </Grid.RowDefinitions>
 
         <DockPanel Grid.Column="0">
-            <TextBlock DockPanel.Dock="Top" Text="Approved kits" FontWeight="Bold" Margin="0,0,0,4" />
+            <TextBlock DockPanel.Dock="Top" Text="Approved kits" FontWeight="SemiBold" Margin="0,0,0,4" />
             <ListBox x:Name="KitList" DisplayMemberPath="Display" SelectionChanged="KitList_SelectionChanged" />
         </DockPanel>
 
         <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
             <StackPanel x:Name="FormPanel" IsEnabled="False">
-                <TextBlock x:Name="KitTitle" FontWeight="Bold" FontSize="14" />
-                <TextBlock x:Name="KitDetail" TextWrapping="Wrap" Foreground="#FF555555" Margin="0,2,0,8" FontFamily="Consolas" />
+                <TextBlock x:Name="KitTitle" FontWeight="SemiBold" FontSize="16" />
+                <TextBlock x:Name="KitDetail" TextWrapping="Wrap" Style="{StaticResource SecondaryText}" Margin="0,2,0,8" FontFamily="Cascadia Mono, Consolas" />
 
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -42,7 +42,7 @@
                 </Grid>
 
                 <StackPanel x:Name="MoreInterfacesPanel" Visibility="Collapsed">
-                    <TextBlock Text="Other interfaces of this kit" FontWeight="Bold" Margin="0,10,0,4" />
+                    <TextBlock Text="Other interfaces of this kit" Style="{StaticResource SectionHeader}" />
                     <DataGrid x:Name="MoreInterfacesGrid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Interface" Binding="{Binding InterfaceItem}" IsReadOnly="True" Width="160" />
@@ -54,7 +54,7 @@
                 </StackPanel>
 
                 <StackPanel x:Name="ModulesPanel" Visibility="Collapsed">
-                    <TextBlock Text="Modules of this station (only the kit's allowed modules)" FontWeight="Bold" Margin="0,10,0,4" />
+                    <TextBlock Text="Modules of this station (only the kit's allowed modules)" Style="{StaticResource SectionHeader}" />
                     <DataGrid x:Name="ModulesGrid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="True" HeadersVisibility="Column" MinHeight="120">
                         <DataGrid.Columns>
                             <DataGridTemplateColumn Header="Allowed module" Width="230">
@@ -77,19 +77,19 @@
                     <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
                         <Button Content="Add module" Click="AddModule_Click" />
                         <Button Content="Remove module" Click="RemoveModule_Click" />
-                        <TextBlock VerticalAlignment="Center" Foreground="#FF777777"
+                        <TextBlock VerticalAlignment="Center" Style="{StaticResource SecondaryText}"
                                    Text="{}{DEVICE} in the name = device name. GSD submodules have no slot." />
                     </StackPanel>
                 </StackPanel>
 
-                <TextBlock Margin="0,10,0,0" Foreground="#FF555555" TextWrapping="Wrap"
+                <TextBlock Margin="0,10,0,0" Style="{StaticResource SecondaryText}" TextWrapping="Wrap"
                            Text="Type, firmware, modules, subnet and IO system come from the kit. I/Q start addresses are assigned automatically (first free addresses) and the kit's tags are created." />
-                <TextBlock x:Name="ErrorText" Margin="0,8,0,0" Foreground="DarkRed" TextWrapping="Wrap" />
+                <TextBlock x:Name="ErrorText" Margin="0,8,0,0" Style="{StaticResource ErrorText}" TextWrapping="Wrap" />
             </StackPanel>
         </ScrollViewer>
 
         <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
-            <Button x:Name="AddButton" Content="Add device" Click="Add_Click" IsDefault="True" FontWeight="Bold" IsEnabled="False" />
+            <Button x:Name="AddButton" Content="Add device" Click="Add_Click" IsDefault="True" Style="{StaticResource PrimaryButton}" IsEnabled="False" />
             <Button Content="Cancel" IsCancel="True" Margin="0" />
         </StackPanel>
     </Grid>

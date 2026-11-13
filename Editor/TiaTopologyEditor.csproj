@@ -3,7 +3,7 @@
   <!-- Project editor for users (E2): projects built only from approved kits. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -14,6 +14,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Core\TiaOpenness.Core.csproj" />
+  </ItemGroup>
+
+  <!-- Shared Windows 11 (Fluent) look, also used by TiaCatalogAdmin. -->
+  <ItemGroup>
+    <Page Include="..\Shared\Wpf\Theme.xaml" Link="Theme.xaml" />
+    <Compile Include="..\Shared\Wpf\ThemeBrushes.cs" Link="ThemeBrushes.cs" />
   </ItemGroup>
 
 </Project>

@@ -9,6 +9,7 @@ using TiaOpennessApp.Models.Catalog;
 using TiaOpennessApp.Models.Database;
 using TiaOpennessApp.Models.Generation;
 using TiaOpennessApp.Services;
+using TiaOpennessApp.Wpf;
 
 namespace TiaTopologyEditor
 {
@@ -40,13 +41,13 @@ namespace TiaTopologyEditor
             {
                 _catalog = ApprovedCatalog.Load(_settings.CatalogRoot!, trustedKey: null, version: version);
                 CatalogText.Text = $"{_settings.CatalogRoot}  —  version {_catalog.Version}, {_catalog.Kits.Count} kits (signature OK)";
-                CatalogText.Foreground = Brushes.DarkGreen;
+                ThemeBrushes.Set(CatalogText, ThemeBrushes.SuccessKey);
                 return true;
             }
             catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException)
             {
                 CatalogText.Text = $"{_settings.CatalogRoot}  —  NOT USABLE: {ex.Message.Replace(Environment.NewLine, " ")}";
-                CatalogText.Foreground = Brushes.DarkRed;
+                ThemeBrushes.Set(CatalogText, ThemeBrushes.ErrorKey);
                 return false;
             }
             finally
@@ -197,7 +198,7 @@ namespace TiaTopologyEditor
                         Header = $"{device.DeviceName}   [{kit}]",
                         Tag = device.DeviceName,
                         FontWeight = FontWeights.Normal,
-                        Foreground = string.IsNullOrWhiteSpace(device.KitId) ? Brushes.DarkRed : Brushes.Black,
+                        Foreground = string.IsNullOrWhiteSpace(device.KitId) ? ThemeBrushes.Error : ThemeBrushes.Normal,
                     };
                     foreach (ModuleSpec m in _doc.Modules.Where(m => Same(m.Device, device.DeviceName)).OrderBy(m => m.Slot ?? -1))
                         deviceNode.Items.Add(new TreeViewItem { Header = $"slot {m.Slot?.ToString() ?? "-"}  {m.ModuleName}  ({m.TypeKey})", Tag = device.DeviceName });
@@ -299,6 +300,90 @@ namespace TiaTopologyEditor
             }
         }
 
+        // ------------------------------------------------------------------ E3: tags, rename, modules
+
+        private void Tags_Click(object sender, RoutedEventArgs e) => OpenTags(null);
+
+        private void DeviceTags_Click(object sender, RoutedEventArgs e) => OpenTags(_device);
+
+        private void OpenTags(string? device)
+        {
+            if (_dbPath == null)
+                return;
+            var window = new TagsWindow(_dbPath, device) { Owner = this };
+            window.ShowDialog();
+            if (window.Saved)
+            {
+                Refresh(_device);
+                Status("I/O tags saved.");
+            }
+        }
+
+        private void Rename_Click(object sender, RoutedEventArgs e)
+        {
+            if (_dbPath == null || _device == null)
+                return;
+            var input = new InputWindow("Rename device",
+                $"New name for '{_device}'. Modules, I/Q ranges and references follow; the PROFINET name too if it was the default.",
+                _device, option: $"Also rename tags whose name contains '{_device}'", optionChecked: true) { Owner = this };
+            if (input.ShowDialog() != true || input.Value == _device)
+                return;
+            List<string> errors = ProjectEditService.RenameDevice(_dbPath, _device, input.Value, input.OptionChecked);
+            if (errors.Count > 0)
+            {
+                Status(string.Join("  ", errors), error: true);
+                return;
+            }
+            string old = _device;
+            Refresh(input.Value);
+            Status($"'{old}' renamed to '{input.Value}'.");
+        }
+
+        private void AddModule_Click(object sender, RoutedEventArgs e)
+        {
+            if (_dbPath == null || _device == null || _catalog == null)
+                return;
+            DeviceSpec device = _doc.Devices.First(d => Same(d.DeviceName, _device));
+            KitDefinition? kit = device.KitId == null ? null : _catalog.FindKit(device.KitId);
+            if (kit == null || !kit.IsModular)
+            {
+                Status($"'{_device}' is not a modular kit: its modules are fixed.", error: true);
+                return;
+            }
+            var window = new AddModuleWindow(_dbPath, _catalog, _doc, _device, kit) { Owner = this };
+            if (window.ShowDialog() == true)
+            {
+                Refresh(_device);
+                Status($"Added to '{_device}': {window.Created}");
+            }
+        }
+
+        private void RemoveModule_Click(object sender, RoutedEventArgs e)
+        {
+            if (_dbPath == null || _device == null || _catalog == null)
+                return;
+            string? module = (ModulesGrid.SelectedItem as ModuleSpec)?.ModuleName ?? (AddressesGrid.SelectedItem as ModuleAddressSpec)?.ModuleName;
+            if (module == null)
+            {
+                Status("Select the module in the Modules list (or a GSD submodule in the I/Q list).", error: true);
+                return;
+            }
+            int tags = _doc.IoTags.Count(t => Same(t.IoDevice, _device) && Same(t.ModuleName, module));
+            string question = tags == 0
+                ? $"Remove module '{module}' from '{_device}'?"
+                : $"Module '{module}' has {tags} I/O tag(s). Remove the module AND its tags?";
+            if (MessageBox.Show(this, question, "Remove module", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                return;
+            List<string> errors = ProjectEditService.RemoveModule(_dbPath, _catalog, _device, module, deleteTags: tags > 0);
+            if (errors.Count > 0)
+            {
+                Status(string.Join("  ", errors), error: true);
+                return;
+            }
+            Refresh(_device);
+            Status($"Module '{module}' removed from '{_device}'" + (tags > 0 ? $" with {tags} tag(s)." : "."));
+        }
+
         // ------------------------------------------------------------------ check / export
 
         private void Check_Click(object sender, RoutedEventArgs e)
@@ -308,7 +393,7 @@ namespace TiaTopologyEditor
             ProjectCheckReport report = ProjectEditService.Check(_dbPath, _catalog);
             var lines = report.Errors.Select(CheckLine.Error).Concat(report.Warnings.Select(CheckLine.Warning)).ToList();
             if (lines.Count == 0)
-                lines.Add(new CheckLine("Approved and valid: the project can be generated.", Brushes.DarkGreen));
+                lines.Add(new CheckLine("Approved and valid: the project can be generated.", ThemeBrushes.Success));
             ShowCheck(lines, $"Check against catalog v{report.CatalogVersion}: {report.Errors.Count} error(s), {report.Warnings.Count} warning(s)");
         }
 
@@ -339,13 +424,14 @@ namespace TiaTopologyEditor
             AddDeviceButton.IsEnabled = ready;
             CheckButton.IsEnabled = ready;
             ExportButton.IsEnabled = _dbPath != null;
+            TagsButton.IsEnabled = _dbPath != null;
             DeleteDeviceButton.IsEnabled = _dbPath != null && _device != null;
         }
 
         private void Status(string text, bool error = false)
         {
             StatusText.Text = text;
-            StatusText.Foreground = error ? Brushes.DarkRed : Brushes.Black;
+            ThemeBrushes.Set(StatusText, error ? ThemeBrushes.ErrorKey : ThemeBrushes.NormalKey);
         }
 
         private static bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
@@ -380,8 +466,8 @@ namespace TiaTopologyEditor
         public string Text { get; }
         public Brush Brush { get; }
 
-        public static CheckLine Error(string text) => new("ERROR  " + text, Brushes.DarkRed);
-        public static CheckLine Warning(string text) => new("WARN   " + text, Brushes.DarkOrange);
+        public static CheckLine Error(string text) => new("ERROR  " + text, ThemeBrushes.Error);
+        public static CheckLine Warning(string text) => new("WARN   " + text, ThemeBrushes.Warning);
     }
 
     /// <summary>Last catalog folder and project, in %AppData%\TiaTopologyEditor\settings.json.</summary>

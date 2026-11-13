@@ -98,6 +98,99 @@ namespace TiaOpennessApp.Services
             return errors;
         }
 
+        /// <summary>
+        /// Renames a device: every reference follows (modules, interfaces, I/Q, tags, blocks, kit_id stays),
+        /// module / submodule names containing the old name are renamed ("ETH05_1" → "ETH06_1"), the
+        /// PROFINET name too when it was the default (old name in lower case) and, optionally, tag names
+        /// containing the old name (tags created from kit templates).
+        /// </summary>
+        public static List<string> RenameDevice(string projectDb, string oldName, string newName, bool renameTags)
+        {
+            var errors = new List<string>();
+            newName = (newName ?? string.Empty).Trim();
+            GenerationDocument doc = new DbGenerationReader(projectDb).Read().Document;
+
+            if (!doc.Devices.Any(d => Same(d.DeviceName, oldName)))
+                errors.Add($"Device '{oldName}' not found.");
+            if (!Regex.IsMatch(newName, @"^[A-Za-z0-9_\-\.]+$"))
+                errors.Add($"'{newName}' must use letters, digits, '_', '-' or '.'.");
+            else if (!Same(oldName, newName) && doc.Devices.Any(d => Same(d.DeviceName, newName)))
+                errors.Add($"A device named '{newName}' already exists.");
+            if (renameTags)
+            {
+                foreach (IoTagSpec tag in doc.IoTags.Where(t => Same(t.IoDevice, oldName) && t.Name.IndexOf(oldName, StringComparison.Ordinal) >= 0))
+                {
+                    string renamed = tag.Name.Replace(oldName, newName);
+                    if (doc.IoTags.Any(t => Same(t.Device, tag.Device) && Same(t.Name, renamed) && !ReferenceEquals(t, tag)))
+                        errors.Add($"Tag '{tag.Name}' would become '{renamed}', which already exists.");
+                }
+            }
+            if (errors.Count > 0 || oldName == newName)
+                return errors;
+
+            using (SqliteConnection db = ProjectDatabase.Open(projectDb))
+            using (SqliteTransaction tx = db.BeginTransaction())
+            {
+                // Foreign keys ON UPDATE CASCADE carry the new name to every table that references the device.
+                Exec(db, tx, "UPDATE devices SET device_name = @a WHERE device_name = @b;", newName, oldName);
+                Exec(db, tx, "UPDATE modules SET module_name = REPLACE(module_name, @a, @b) WHERE device = @b;", oldName, newName);
+                Exec(db, tx, "UPDATE module_addresses SET module_name = REPLACE(module_name, @a, @b), sub_module_name = REPLACE(sub_module_name, @a, @b) WHERE device = @b;", oldName, newName);
+                Exec(db, tx, "UPDATE io_tags SET module_name = REPLACE(module_name, @a, @b), sub_module_name = REPLACE(sub_module_name, @a, @b) WHERE io_device = @b;", oldName, newName);
+                Exec(db, tx, "UPDATE interfaces SET pn_device_name = @b WHERE device = @b AND pn_device_name = @a;", oldName.ToLowerInvariant(), newName.ToLowerInvariant());
+                if (renameTags)
+                    Exec(db, tx, "UPDATE io_tags SET name = REPLACE(name, @a, @b) WHERE io_device = @b;", oldName, newName);
+                tx.Commit();
+            }
+            SqliteConnection.ClearAllPools();
+            return errors;
+        }
+
+        /// <summary>
+        /// Removes a module of a modular device (its row and I/Q ranges). Tags inside its ranges block the
+        /// removal unless <paramref name="deleteTags"/> is set. Fixed modules of the kit cannot be removed.
+        /// </summary>
+        public static List<string> RemoveModule(string projectDb, ApprovedCatalog catalog, string deviceName, string moduleName, bool deleteTags)
+        {
+            var errors = new List<string>();
+            GenerationDocument doc = new DbGenerationReader(projectDb).Read().Document;
+            DeviceSpec? device = doc.Devices.FirstOrDefault(d => Same(d.DeviceName, deviceName));
+            var kit = device?.KitId == null ? null : catalog.FindKit(device.KitId);
+            if (device == null || kit == null)
+            {
+                errors.Add($"Device '{deviceName}' is not linked to a kit of catalog v{catalog.Version}.");
+                return errors;
+            }
+            if (kit.Modules.Any(m => Same(KitService.Expand(m.ModuleName, deviceName), moduleName)))
+            {
+                errors.Add($"'{moduleName}' is a fixed module of kit '{kit.Id}' and cannot be removed.");
+                return errors;
+            }
+            bool exists = doc.Modules.Any(m => Same(m.Device, deviceName) && Same(m.ModuleName, moduleName))
+                          || doc.ModuleAddresses.Any(a => Same(a.Device, deviceName) && Same(a.ModuleName, moduleName));
+            if (!exists)
+            {
+                errors.Add($"Module '{moduleName}' not found on '{deviceName}'.");
+                return errors;
+            }
+            int tags = doc.IoTags.Count(t => Same(t.IoDevice, deviceName) && Same(t.ModuleName, moduleName));
+            if (tags > 0 && !deleteTags)
+            {
+                errors.Add($"{tags} tag(s) use module '{moduleName}'. Delete or move them first, or remove the module with its tags.");
+                return errors;
+            }
+
+            using (SqliteConnection db = ProjectDatabase.Open(projectDb))
+            using (SqliteTransaction tx = db.BeginTransaction())
+            {
+                Exec(db, tx, "DELETE FROM io_tags WHERE io_device = @a AND module_name = @b;", deviceName, moduleName);
+                Exec(db, tx, "DELETE FROM module_addresses WHERE device = @a AND module_name = @b;", deviceName, moduleName);
+                Exec(db, tx, "DELETE FROM modules WHERE device = @a AND module_name = @b;", deviceName, moduleName);
+                tx.Commit();
+            }
+            SqliteConnection.ClearAllPools();
+            return errors;
+        }
+
         /// <summary>Deletes a device and everything that belongs to it (modules, interfaces, I/Q, tags, blocks).</summary>
         public static void DeleteDevice(string projectDb, string deviceName)
         {
@@ -141,6 +234,10 @@ namespace TiaOpennessApp.Services
                 string item = issue.Item.Length > 0 ? $"{issue.Section} · {issue.Item}" : issue.Section;
                 (issue.Level == ParseIssueLevel.Error ? report.Errors : report.Warnings).Add($"{item}: {issue.Message}");
             }
+
+            // I/O tags: names, PLC, address format and module ranges (existing tags outside ranges = warnings).
+            foreach (TagIssue issue in TagService.Validate(parse.Document, TagService.Load(parse.Document)))
+                (issue.IsWarning ? report.Warnings : report.Errors).Add($"I/O tag {issue.Message}");
             return report;
         }
 
