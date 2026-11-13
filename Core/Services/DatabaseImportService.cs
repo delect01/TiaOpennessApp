@@ -25,7 +25,7 @@ namespace TiaOpennessApp.Services
             get { return ResolveImportsDirectory(); }
         }
 
-        public DbImportResult ImportFromImports(string? dbPath = null, string? importsDir = null)
+        public DbImportResult ImportFromImports(string? dbPath = null, string? importsDir = null, string? catalogCsvPath = null)
         {
             var stopwatch = Stopwatch.StartNew();
             var result = new DbImportResult();
@@ -46,7 +46,9 @@ namespace TiaOpennessApp.Services
                 return result;
             }
 
-            string? catalogPath = ResolveCatalogPath(resolvedImportsDir);
+            string? catalogPath = string.IsNullOrWhiteSpace(catalogCsvPath)
+                ? ResolveCatalogPath(resolvedImportsDir)
+                : (File.Exists(catalogCsvPath) ? Path.GetFullPath(catalogCsvPath) : null);
             if (catalogPath == null)
             {
                 result.Errors.Add($"Catalog CSV not found (looked next to and above '{resolvedImportsDir}').");

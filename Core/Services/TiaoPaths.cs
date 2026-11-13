@@ -79,6 +79,11 @@ namespace TiaOpennessApp.Services
         public static string HardwareDb(string projectName) =>
             Path.Combine(HardwareDir, SafeName(projectName) + DbExtension);
 
+        /// <summary>Hardware\&lt;Project&gt;.aml: CAx "golden" export of the source project, used to
+        /// recreate GSD devices (no gsdml licence needed) when generating from Hardware\&lt;Project&gt;.db.</summary>
+        public static string HardwareGoldenAml(string projectName) =>
+            Path.Combine(HardwareDir, SafeName(projectName) + ".aml");
+
         /// <summary>Catalog\&lt;Catalog&gt;.db</summary>
         public static string CatalogDb(string catalogName) =>
             Path.Combine(CatalogDir, SafeName(catalogName) + DbExtension);

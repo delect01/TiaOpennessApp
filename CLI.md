@@ -61,6 +61,11 @@ dotnet run -- <command> [arguments...]
 | `--paths` | Mostra les carpetes de dades TIAO (`Hardware`, `Catalog`, `Program`, `Exports`); amb `--create` les crea |
 | `--set-data-root` | Canvia l'arrel de dades TIAO (`--default` = `Documents\TIAO`) |
 | `--set-approved-catalog` | Desa la carpeta del catàleg aprovat a la configuració compartida |
+| `--extract-hardware` | Extreu dispositius, mòduls, xarxes, adreces I/Q i I/O tags d'un projecte TIA a `Hardware\<P>.db` (+ golden `Hardware\<P>.aml`) |
+| `--generate-hardware` | Genera el projecte de hardware TIA des de `Hardware\<P>.db` |
+| `--extract-catalog` | Afegeix els tipus de hardware d'un projecte TIA a `Catalog\<C>.db` |
+| `--hardware-to-csv` | Converteix `Hardware\<P>.db` als CSV a `Exports\<P>\` |
+| `--csv-to-hardware` | Converteix una carpeta de CSV a `Hardware\<P>.db` |
 | `--add-kit` | Afegeix a un `project.db` una còpia d'un kit aprovat (adreces I/Q i tags automàtics) |
 
 > **Golden AML**: es pot obtenir amb `--export-cax-project` o automàticament des del projecte obert al menú
@@ -801,6 +806,39 @@ L'arrel es resol en aquest ordre: variable d'entorn `TIAO_ROOT`, valor `DataRoot
 de la configuració compartida (`--set-data-root`) i, si no n'hi ha, `Documents\TIAO`.
 La configuració compartida per la GUI i el motor és a `%AppData%\TIAO\settings.json`;
 la variable `TIAO_SETTINGS` permet fer servir un altre fitxer.
+
+---
+
+## 23c. Hardware i catàleg en .db: `--extract-hardware`, `--generate-hardware`, `--extract-catalog`, `--hardware-to-csv`, `--csv-to-hardware`
+
+On s'espera `<P>` es pot posar el nom del projecte (`AE82` → `Hardware\AE82.db`)
+o la ruta d'un `.db`. Codis de sortida: 0 correcte, 1 error, 2 ús incorrecte.
+
+```
+TiaOpennessApp --extract-hardware <projecte.ap21> [--name=<P>] [--catalog=<catàleg.db|Catalog.csv>] [--no-golden]
+TiaOpennessApp --generate-hardware <P|hardware.db> <directoriDestí> [nomProjecte] [--golden=<aml>|--no-golden]
+TiaOpennessApp --extract-catalog <projecte.ap21> [<C>|catàleg.db]
+TiaOpennessApp --hardware-to-csv <P|hardware.db> [directoriSortida]
+TiaOpennessApp --csv-to-hardware <directoriCsv> <P|hardware.db> [--catalog=<Catalog.csv>]
+```
+
+- **`--extract-hardware`**: obre el projecte i escriu `Hardware\<P>.db` (`<P>` = nom
+  del `.ap21`, o `--name`). Els tipus de hardware es prenen de `--catalog` (si es
+  dona, se'n conserven els noms de tipus) i s'hi afegeixen els que falten. També
+  exporta el projecte a `Hardware\<P>.aml` (golden CAx), que la generació fa servir
+  per recrear els dispositius GSD; `--no-golden` se'l salta. Els blocs de programa
+  no s'hi inclouen (van a `Program\`, fase R2).
+- **`--generate-hardware`**: genera un projecte TIA nou a `<directoriDestí>\<nomProjecte>`
+  (per defecte `<P>`) amb els tipus guardats a la mateixa base de dades. Fa servir
+  `Hardware\<P>.aml` si existeix, o el `--golden` indicat. No comprova el catàleg
+  aprovat: és la funció d'administrador (per als usuaris hi ha `--generate-project-db`).
+- **`--extract-catalog`**: afegeix a `Catalog\<C>.db` (per defecte `Catalog\Catalog.db`)
+  els tipus del projecte que encara no hi són. No modifica tipus existents ni kits.
+  És la mateixa base de dades font que fa servir TiaCatalogAdmin.
+- **`--hardware-to-csv`**: escriu els CSV (`Devices`, `Modules`, `Subnets`, `Interfaces`,
+  `ModuleAddresses`, `IoTags`, `Blocks` si n'hi ha, i `Catalog.csv`) a `Exports\<P>\`.
+- **`--csv-to-hardware`**: el procés invers. La base de dades nova només substitueix
+  l'existent si la importació va bé; l'anterior es conserva com a `<P>.db.bak`.
 
 ---
 

@@ -26,7 +26,7 @@ using TiaOpennessApp.Services;
 
 namespace TiaOpennessApp
 {
-    class Program
+    partial class Program
     {
         private static readonly JsonSerializerOptions JsonOptions = new()
         {
@@ -244,6 +244,9 @@ namespace TiaOpennessApp
                 RemoveAllowlist();
                 return;
             }
+
+            if (TryRunTiaoCommand(command, args))
+                return;
 
             if (command == "--paths")
             {
@@ -1272,7 +1275,8 @@ namespace TiaOpennessApp
                               "--export-cax-project | --import-db | --db-to-csv | --db-info | " +
                               "--catalog-keygen | --catalog-publish | --catalog-verify | --check-project-db | --generate-project-db | --create-project | " +
                               "--catalog-source-init | --kit-from-device | --kit-list | --assign-kits | --add-kit | " +
-                              "--paths | --set-data-root | --set-approved-catalog");
+                              "--paths | --set-data-root | --set-approved-catalog | " +
+                              "--extract-hardware | --generate-hardware | --extract-catalog | --hardware-to-csv | --csv-to-hardware");
         }
 
         private static GenerationParseResult ReadCsvDocs(string docsDir, bool hardwareOptional = false)

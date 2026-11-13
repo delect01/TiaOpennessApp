@@ -485,11 +485,17 @@ TIAO\
 - **Gate:** CLI tested with a temporary settings file (default / settings / env root, create, reset, usage error).
 
 #### R1 - Engine: hardware + catalog to .db, conversions
-- [ ] Extract hardware directly to `Hardware\<P>.db` (no intermediate CSV).
-- [ ] Generate TIA hardware from `Hardware\<P>.db` (today's option 3 pipeline, DB input).
-- [ ] Hardware catalog from TIA directly to `Catalog\<C>.db`.
-- [ ] `.db` ↔ CSV in `Exports\<P>\`.
-- [ ] Engine output protocol (progress/log lines + exit code) usable by the GUI.
+- [x] `--extract-hardware`: TIA → `Hardware\<P>.db` (CSV only as an internal temp step) + golden
+      `Hardware\<P>.aml` for GSD devices; types from `--catalog` kept, new ones added.
+- [x] `--generate-hardware`: `Hardware\<P>.db` → TIA (option 3 pipeline, DB input, types stored in the
+      .db, golden `Hardware\<P>.aml`). Admin function: no approved-catalog check.
+- [x] `--extract-catalog`: TIA → `Catalog\<C>.db` (catalog source .db; adds missing types, keeps kits).
+- [x] `--hardware-to-csv` / `--csv-to-hardware`: `.db` ↔ CSV in `Exports\<P>\`; a failed import leaves
+      the existing .db unchanged, the previous one is kept as `.db.bak`. Core: `HardwareDbService`.
+- [ ] Engine output protocol for the GUI → moved to R3 (exit codes 0/1/2 already uniform here).
+- [ ] Retire the old `AppPaths` defaults (`imports`/`exports`/`catalog`) → with the console menu in R3.
+- **Gate:** conversions tested offline (CSV → .db → CSV identical, failed import keeps the .db).
+  Pending: user run in TIA of extract-hardware → generate-hardware → extract-catalog.
 
 #### R2 - Engine: program blocks
 - [ ] `ProgramBlocks.db` schema (folders, blocks, metadata, XML file path, hash).
