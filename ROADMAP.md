@@ -498,9 +498,17 @@ TIAO\
   Pending: user run in TIA of extract-hardware → generate-hardware → extract-catalog.
 
 #### R2 - Engine: program blocks
-- [ ] `ProgramBlocks.db` schema (folders, blocks, metadata, XML file path, hash).
-- [ ] Extract: export every block as SimaticML into `blocks\` keeping the folder tree.
-- [ ] Generate: import from the .db into TIA (reuses option 6: safety, F-runtime group, instance DBs, numbering).
+- [x] `ProgramBlocks.db` v1 (Core `ProgramDbService`): `program_info`, `blocks` (PLC, group path, kind,
+      name, namespace, number, auto-number, type, language, layout, title, comment, XML path, SHA-256,
+      size, import order), view `program_tree`.
+- [x] `--extract-program`: SimaticML into `Program\<P>\blocks\` (folder tree kept); UDTs in `types\`
+      and tag tables in `tags\` next to it (as `--export-blocks`); built aside, swapped in, old kept as `.bak`.
+- [x] `--generate-program`: `ProgramBlocks.db` → template clone (option 6 / `--generate-blocks` engine,
+      refactored to take an already-read document); refuses missing XML, and changed XML unless `--force`.
+- [x] `--program-info`, `--program-to-csv`, `--csv-to-program` (`Blocks.csv` + XML folders).
+- **Gate:** offline: CSV → .db → CSV identical (325 items: 274 blocks, 46 UDT, 5 tag tables; all XML
+  identical); changed XML detected and generation refused; failed import keeps the program.
+  Pending: user run in TIA of extract-program → generate-program on the generate-hardware result.
 
 #### R3 - Unified WPF app
 - [ ] Shell with navigation (Hardware, Catalog, Program, Conversions, Editor) running the engine with live log.

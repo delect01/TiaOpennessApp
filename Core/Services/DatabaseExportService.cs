@@ -142,7 +142,15 @@ namespace TiaOpennessApp.Services
                     });
 
                     // Schema v2+: program blocks manifest (CsvHelper writes bool? as True/False).
-                    if (ProjectDatabase.TableExists(connection, "blocks"))
+                    // Only when there are blocks: hardware databases (TIAO Hardware\<P>.db) have none,
+                    // their program lives in Program\<P>\ (--program-to-csv). A stale file is removed.
+                    string blocksCsv = Path.Combine(resolvedOutputDir, "Blocks.csv");
+                    if (!HasRows(connection, "blocks"))
+                    {
+                        if (File.Exists(blocksCsv))
+                            File.Delete(blocksCsv);
+                    }
+                    else
                     {
                         result.FileCounts.Add(new DbFileCount
                         {
@@ -219,6 +227,17 @@ namespace TiaOpennessApp.Services
 
                     return count;
                 }
+            }
+        }
+
+        private static bool HasRows(SqliteConnection connection, string table)
+        {
+            if (!ProjectDatabase.TableExists(connection, table))
+                return false;
+            using (SqliteCommand command = connection.CreateCommand())
+            {
+                command.CommandText = $"SELECT EXISTS (SELECT 1 FROM {table});";
+                return Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture) != 0;
             }
         }
 

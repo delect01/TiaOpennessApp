@@ -58,6 +58,37 @@ namespace TiaOpennessApp
                     CsvToHardware(positional[0], positional[1], Option("catalog"));
                     return true;
 
+                case "--extract-program":
+                    if (positional.Length < 1)
+                        return Usage("--extract-program <project.ap21> [--name=<P>] [--device=<PLC>]");
+                    ExtractProgram(positional[0], Option("name"), Option("device"));
+                    return true;
+
+                case "--generate-program":
+                    if (positional.Length < 3)
+                        return Usage("--generate-program <P|ProgramBlocks.db> <templateProject.ap21> <targetDirectory> [projectName] [--override] [--no-compile] [--force]");
+                    GenerateProgram(positional[0], positional[1], positional[2], positional.Length >= 4 ? positional[3] : null,
+                        Flag("override"), !Flag("no-compile"), Flag("force"));
+                    return true;
+
+                case "--program-info":
+                    if (positional.Length < 1)
+                        return Usage("--program-info <P|ProgramBlocks.db>");
+                    ProgramInfo(positional[0]);
+                    return true;
+
+                case "--program-to-csv":
+                    if (positional.Length < 1)
+                        return Usage("--program-to-csv <P|ProgramBlocks.db> [outputDir]   (default Exports\\<P>)");
+                    ProgramToCsv(positional[0], positional.Length >= 2 ? positional[1] : null);
+                    return true;
+
+                case "--csv-to-program":
+                    if (positional.Length < 2)
+                        return Usage("--csv-to-program <csvDir> <P|programFolder>");
+                    CsvToProgram(positional[0], positional[1]);
+                    return true;
+
                 default:
                     return false;
             }
@@ -271,6 +302,158 @@ namespace TiaOpennessApp
                 Console.WriteLine($"  ERROR: {error}");
             Console.WriteLine(result.Success ? "Hardware database written." : "Hardware database NOT written (the existing one is unchanged).");
             Environment.ExitCode = result.Success ? 0 : 1;
+        }
+
+        // ------------------------------------------------------------------ TIA -> Program\<P>
+
+        private static void ExtractProgram(string projectPath, string? name, string? deviceFilter)
+        {
+            string projectName = TiaoPaths.ProjectNameFrom(name ?? projectPath);
+            string programDir = TiaoPaths.ProgramProjectDir(projectName);
+
+            using var connection = new TiaConnection();
+            connection.ConnectHeadless();
+            Console.WriteLine("Connected to TIA Portal (headless).");
+            connection.OpenProject(projectPath);
+            Console.WriteLine($"Project: {connection.Project.Name}");
+            Console.WriteLine("Exporting program blocks, PLC data types and tag tables...");
+
+            BlockDocsExportReport? report = null;
+            ProgramDbSummary summary = ProgramDbService.ReplaceProgramDir(programDir, building =>
+            {
+                report = new BlocksExportService(connection.Project).ExportDocs(building, deviceFilter);
+                return report.Blocks;
+            }, source: Path.GetFullPath(projectPath), projectName: projectName);
+
+            Console.WriteLine();
+            PrintProgramSummary(summary);
+            foreach (string error in report!.Errors)
+                Console.WriteLine($"  BLOCK WARN: {error}");
+            Console.WriteLine($"Exported {report.Exported}, skipped {report.Skipped} (know-how protected), warnings {report.Errors.Count}.");
+            Environment.ExitCode = summary.MissingFiles.Count == 0 ? 0 : 1;
+        }
+
+        // ------------------------------------------------------------------ Program\<P> -> TIA
+
+        private static void GenerateProgram(string projectOrPath, string templatePath, string targetDirectory,
+            string? projectName, bool overrideExisting, bool compile, bool force)
+        {
+            if (!TryReadProgram(projectOrPath, out ProgramDbContent content))
+                return;
+            string programDir = content.ProgramDir;
+            Console.WriteLine($"Program database: {content.DbPath} ({content.Blocks.Count} item(s))");
+
+            ProgramCheck check = ProgramDbService.Check(content);
+            foreach (string missing in check.Missing)
+                Console.WriteLine($"  ERROR missing XML: {missing}");
+            foreach (string changed in check.Changed)
+                Console.WriteLine($"  {(force ? "WARN " : "ERROR")} XML changed since extraction: {changed}");
+            if (check.Missing.Count > 0 || (check.Changed.Count > 0 && !force))
+            {
+                Console.WriteLine(check.Missing.Count > 0
+                    ? "Aborted: XML files are missing."
+                    : "Aborted: XML files were changed after extraction (use --force to generate anyway).");
+                Environment.ExitCode = 1;
+                return;
+            }
+
+            var parse = new GenerationParseResult();
+            parse.Document.Blocks = content.Blocks;
+            string name = projectName ?? Path.GetFileName(programDir) + "_program";
+
+            using var connection = new TiaConnection();
+            bool ok = RunBlocksGeneration(connection, templatePath, parse, programDir, targetDirectory, name,
+                overrideExisting, compile, new List<CatalogEntry>());
+            Environment.ExitCode = ok ? 0 : 1;
+        }
+
+        // ------------------------------------------------------------------ info / CSV
+
+        private static void ProgramInfo(string projectOrPath)
+        {
+            if (!TryReadProgram(projectOrPath, out ProgramDbContent content))
+                return;
+            Console.WriteLine($"Program database: {content.DbPath}");
+            foreach (KeyValuePair<string, string> info in content.Info)
+                Console.WriteLine($"  {info.Key,-14} {info.Value}");
+            foreach (IGrouping<string, BlockSpec> device in content.Blocks.GroupBy(b => b.Device))
+            {
+                Console.WriteLine($"PLC {device.Key}:");
+                foreach (IGrouping<string, BlockSpec> kind in device.GroupBy(b => string.IsNullOrEmpty(b.Kind) ? "Block" : b.Kind))
+                    Console.WriteLine($"  {kind.Key,-10} {kind.Count(),5}   in {kind.Select(b => b.GroupPath).Distinct().Count()} folder(s)");
+                foreach (IGrouping<string, BlockSpec> type in device.Where(b => b.Kind == "Block" || string.IsNullOrEmpty(b.Kind)).GroupBy(b => b.BlockType))
+                    Console.WriteLine($"    {type.Key,-12} {type.Count(),5}");
+            }
+            ProgramCheck check = ProgramDbService.Check(content);
+            foreach (string missing in check.Missing)
+                Console.WriteLine($"  MISSING {missing}");
+            foreach (string changed in check.Changed)
+                Console.WriteLine($"  CHANGED {changed}");
+            Console.WriteLine(check.IsClean ? "XML files: all present and unchanged." : $"XML files: {check.Missing.Count} missing, {check.Changed.Count} changed.");
+            Environment.ExitCode = check.IsClean ? 0 : 1;
+        }
+
+        private static void ProgramToCsv(string projectOrPath, string? outputDir)
+        {
+            if (!TryReadProgram(projectOrPath, out ProgramDbContent content))
+                return;
+            string output = outputDir ?? TiaoPaths.ExportsProjectDir(Path.GetFileName(content.ProgramDir));
+            ProgramDbSummary summary = ProgramDbService.ToCsv(content.ProgramDir, output);
+            Console.WriteLine($"Program database: {summary.DbPath}");
+            Console.WriteLine($"CSV folder:       {Path.GetFullPath(output)}  (Blocks.csv + blocks\\, types\\, tags\\)");
+            PrintCounts(summary);
+            foreach (string missing in summary.MissingFiles)
+                Console.WriteLine($"  WARN missing XML: {missing}");
+            Environment.ExitCode = 0;
+        }
+
+        private static void CsvToProgram(string csvDir, string projectOrPath)
+        {
+            string programDir = ProgramDbService.ResolveProgramDir(projectOrPath);
+            var issues = new List<ParseIssue>();
+            ProgramDbSummary summary = ProgramDbService.FromCsv(csvDir, programDir, issues);
+            PrintIssues(issues);
+            if (issues.Any(i => i.Level == ParseIssueLevel.Error))
+            {
+                Console.WriteLine("Program NOT written (the existing one is unchanged).");
+                Environment.ExitCode = 1;
+                return;
+            }
+            PrintProgramSummary(summary);
+            Environment.ExitCode = summary.MissingFiles.Count == 0 ? 0 : 1;
+        }
+
+        /// <summary>Reads Program\&lt;P&gt;\ProgramBlocks.db; on failure prints the error and sets exit code 1.</summary>
+        private static bool TryReadProgram(string projectOrPath, out ProgramDbContent content)
+        {
+            try
+            {
+                content = ProgramDbService.Read(ProgramDbService.ResolveProgramDir(projectOrPath));
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is Microsoft.Data.Sqlite.SqliteException)
+            {
+                Console.WriteLine($"ERROR: {ex.Message}");
+                Environment.ExitCode = 1;
+                content = new ProgramDbContent();
+                return false;
+            }
+        }
+
+        private static void PrintProgramSummary(ProgramDbSummary summary)
+        {
+            Console.WriteLine($"Program database: {summary.DbPath}");
+            if (summary.BackupDir != null)
+                Console.WriteLine($"  previous program kept in {summary.BackupDir}");
+            PrintCounts(summary);
+            foreach (string missing in summary.MissingFiles)
+                Console.WriteLine($"  ERROR missing XML: {missing}");
+        }
+
+        private static void PrintCounts(ProgramDbSummary summary)
+        {
+            Console.WriteLine($"  PLCs {summary.Devices.Count}, folders {summary.Groups.Count}, " +
+                              string.Join(", ", summary.ByKind.Select(k => $"{k.Key} {k.Value}")));
         }
 
         private static void TryDeleteDirectory(string path)

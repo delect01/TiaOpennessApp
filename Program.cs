@@ -1276,7 +1276,8 @@ namespace TiaOpennessApp
                               "--catalog-keygen | --catalog-publish | --catalog-verify | --check-project-db | --generate-project-db | --create-project | " +
                               "--catalog-source-init | --kit-from-device | --kit-list | --assign-kits | --add-kit | " +
                               "--paths | --set-data-root | --set-approved-catalog | " +
-                              "--extract-hardware | --generate-hardware | --extract-catalog | --hardware-to-csv | --csv-to-hardware");
+                              "--extract-hardware | --generate-hardware | --extract-catalog | --hardware-to-csv | --csv-to-hardware | " +
+                              "--extract-program | --generate-program | --program-info | --program-to-csv | --csv-to-program");
         }
 
         private static GenerationParseResult ReadCsvDocs(string docsDir, bool hardwareOptional = false)
@@ -2294,13 +2295,33 @@ namespace TiaOpennessApp
                 return;
             }
 
+            RunBlocksGeneration(connection, templatePath, parseResult, docsDir, targetDirectory, projectName,
+                overrideExisting, compile, CatalogService.Load(ResolveCatalogPath()));
+        }
+
+        /// <summary>
+        /// Clones <paramref name="templatePath"/> into &lt;targetDirectory&gt;\&lt;projectName&gt; and imports
+        /// the blocks of an already-read document (Blocks.csv or ProgramBlocks.db). XML paths are
+        /// relative to <paramref name="docsDir"/>. True when every block was imported, the
+        /// program compiled without errors and the clone was saved.
+        /// </summary>
+        private static bool RunBlocksGeneration(
+            TiaConnection connection,
+            string templatePath,
+            GenerationParseResult parseResult,
+            string docsDir,
+            string targetDirectory,
+            string projectName,
+            bool overrideExisting,
+            bool compile,
+            List<CatalogEntry> catalog)
+        {
             if (parseResult.Document.Blocks.Count == 0)
             {
-                Console.WriteLine("Abortat: Blocks.csv no conté cap bloc.");
-                return;
+                Console.WriteLine("Abortat: no hi ha cap bloc per importar.");
+                return false;
             }
 
-            var catalog = CatalogService.Load(ResolveCatalogPath());
             var validator = new ValidationService(catalog, docsDir);
             ValidationReport validation = validator.Validate(parseResult.Document);
 
@@ -2314,7 +2335,7 @@ namespace TiaOpennessApp
             if (validation.HasErrors)
             {
                 Console.WriteLine("Abortat: hi ha errors de validació.");
-                return;
+                return false;
             }
 
             string fullTargetParent = Path.GetFullPath(targetDirectory);
@@ -2323,7 +2344,7 @@ namespace TiaOpennessApp
                 && Directory.EnumerateFileSystemEntries(targetProjectDirectory).Any())
             {
                 Console.WriteLine($"Abortat: la carpeta destí ja conté fitxers: {targetProjectDirectory}");
-                return;
+                return false;
             }
 
             Directory.CreateDirectory(fullTargetParent);
@@ -2338,13 +2359,13 @@ namespace TiaOpennessApp
             catch (Exception ex)
             {
                 Console.WriteLine($"FAIL: no s'ha pogut obrir el projecte template: {ex.Message}");
-                return;
+                return false;
             }
 
             if (!connection.OpenedProject)
             {
                 Console.WriteLine("FAIL: el projecte template ja estava obert a TIA Portal; tanqueu-lo abans de generar-ne una còpia.");
-                return;
+                return false;
             }
 
             try
@@ -2363,7 +2384,7 @@ namespace TiaOpennessApp
             catch (Exception ex)
             {
                 Console.WriteLine($"FAIL: no s'ha pogut clonar el template: {ex.Message}");
-                return;
+                return false;
             }
 
             BlocksGenerationReport report;
@@ -2380,7 +2401,7 @@ namespace TiaOpennessApp
             catch (Exception ex)
             {
                 Console.WriteLine($"FAIL: error inesperat important blocs: {ex.Message}");
-                return;
+                return false;
             }
 
             PrintBlocksGenerationReport(report);
@@ -2396,10 +2417,12 @@ namespace TiaOpennessApp
                     : $"AMB INCIDÈNCIES ({report.FailedCount} fallits, " +
                       $"{report.CompileResult?.ErrorCount ?? 0} errors de compilació)";
                 Console.WriteLine($"Projecte desat {status}: {connection.Project.Path.FullName}");
+                return report.FailedCount == 0 && compileOk;
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"FAIL: no s'ha pogut desar el projecte: {ex.Message}");
+                return false;
             }
         }
 

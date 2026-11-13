@@ -66,6 +66,11 @@ dotnet run -- <command> [arguments...]
 | `--extract-catalog` | Afegeix els tipus de hardware d'un projecte TIA a `Catalog\<C>.db` |
 | `--hardware-to-csv` | Converteix `Hardware\<P>.db` als CSV a `Exports\<P>\` |
 | `--csv-to-hardware` | Converteix una carpeta de CSV a `Hardware\<P>.db` |
+| `--extract-program` | Extreu blocs, UDT i taules de variables d'un projecte TIA a `Program\<P>\` (`ProgramBlocks.db` + XML) |
+| `--generate-program` | Importa el programa de `Program\<P>\` en una còpia d'un projecte plantilla |
+| `--program-info` | Mostra l'estructura de `ProgramBlocks.db` i comprova els XML |
+| `--program-to-csv` | Converteix `Program\<P>\` a `Exports\<P>\` (`Blocks.csv` + XML) |
+| `--csv-to-program` | Converteix una carpeta `Blocks.csv` + XML a `Program\<P>\` |
 | `--add-kit` | Afegeix a un `project.db` una còpia d'un kit aprovat (adreces I/Q i tags automàtics) |
 
 > **Golden AML**: es pot obtenir amb `--export-cax-project` o automàticament des del projecte obert al menú
@@ -839,6 +844,47 @@ TiaOpennessApp --csv-to-hardware <directoriCsv> <P|hardware.db> [--catalog=<Cata
   `ModuleAddresses`, `IoTags`, `Blocks` si n'hi ha, i `Catalog.csv`) a `Exports\<P>\`.
 - **`--csv-to-hardware`**: el procés invers. La base de dades nova només substitueix
   l'existent si la importació va bé; l'anterior es conserva com a `<P>.db.bak`.
+
+---
+
+## 23d. Programa en .db: `--extract-program`, `--generate-program`, `--program-info`, `--program-to-csv`, `--csv-to-program`
+
+Cada projecte té la seva carpeta de programa:
+
+```
+Program\<P>\
+  ProgramBlocks.db           una fila per bloc / UDT / taula de variables (ordre d'importació)
+  blocks\<PLC>\<grup>\...\<Bloc>.xml
+  types\<PLC>\...\<UDT>.xml
+  tags\<PLC>\...\<Taula>.xml
+```
+
+Els XML són SimaticML tal com els exporta TIA (mateixes regles que `--export-blocks`).
+`ProgramBlocks.db` guarda, per a cada element: PLC, grup (`group_path`), tipus
+(`kind`: `Block`, `Type`, `TagTable`), nom, namespace, número, autonumeració, tipus de
+bloc, llenguatge, layout de memòria, títol, comentari, fitxer XML i el seu **SHA-256**.
+La vista `program_tree` en dona l'estructura de carpetes.
+
+```
+TiaOpennessApp --extract-program <projecte.ap21> [--name=<P>] [--device=<PLC>]
+TiaOpennessApp --generate-program <P|ProgramBlocks.db> <plantilla.ap21> <directoriDestí> [nomProjecte] [--override] [--no-compile] [--force]
+TiaOpennessApp --program-info <P|ProgramBlocks.db>
+TiaOpennessApp --program-to-csv <P|ProgramBlocks.db> [directoriSortida]
+TiaOpennessApp --csv-to-program <directoriCsv> <P|carpetaPrograma>
+```
+
+- **`--extract-program`**: exporta el programa a una carpeta nova i només
+  substitueix `Program\<P>\` quan ha acabat; l'anterior queda a `Program\<P>.bak`.
+- **`--generate-program`**: igual que `--generate-blocks` (clona la plantilla i hi
+  importa per passades, compila i desa), però llegeix `ProgramBlocks.db`. La plantilla
+  ha de tenir el maquinari: per exemple, el projecte creat per `--generate-hardware`.
+  Abans de connectar a TIA comprova els SHA-256: si falta algun XML s'atura, i si
+  n'hi ha de modificats també, llevat de `--force`. Nom per defecte: `<P>_program`.
+- **`--program-info`**: PLCs, carpetes, comptadors per tipus i estat dels XML
+  (sortida 1 si en falten o n'hi ha de modificats).
+- **`--program-to-csv`** / **`--csv-to-program`**: `Blocks.csv` + `blocks\`, `types\`,
+  `tags\`. La carpeta CSV és la mateixa que fan servir `--export-blocks` i
+  `--generate-blocks`.
 
 ---
 
