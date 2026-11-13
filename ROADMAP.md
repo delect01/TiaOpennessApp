@@ -532,9 +532,15 @@ TIAO\
       no longer deletes the program's `Blocks.csv`. Tested on a copy of the user's TIAO folder.
 - Decisions (2026-11-13): app name **TIAO Engineering** (`TIAO.exe`); **Admin mode = a valid catalog
       private key configured** in the shared settings (no lists to maintain).
-- [ ] Shell with navigation (Hardware, Catalog, Program, Conversions, Editor) running the engine with live log.
-- [ ] Move `TiaCatalogAdmin` and `TiaTopologyEditor` screens into it; Admin mode.
-- [ ] Remove the old apps and the console text menu.
+- [x] **R3.2 Shell** `Tiao\TIAO.csproj` (net10.0-windows, Fluent, `TIAO.exe`, `TIAO.bat`, in `build.bat`):
+      header project selector, navigation (Projects, Hardware, Program, Catalog, CSV conversions), log panel
+      (live engine output, Stop = kill process tree, Copy/Save/Clear), status bar with the result.
+      `EngineRunner` starts `TiaOpennessApp.exe` (settings `Engine:Path` → `engine\` next to TIAO.exe →
+      source tree `bin\<cfg>\net48`) with the CLI commands of R0–R3.1; exit code 0/1/2 shown as OK / errors /
+      wrong parameters. Pages remember their fields in the shared settings. Tested: all pages render;
+      `--program-info` and `--hardware-to-csv` run from the GUI. Pending: user run of the TIA functions.
+- [ ] **R3.3** Move `TiaCatalogAdmin` and `TiaTopologyEditor` screens into it; Admin mode.
+- [ ] **R3.4** Remove the old apps and the console text menu.
 
 #### R4 - Packaging (was E4)
 - [ ] Installer: GUI + engine; .NET 10 Desktop Runtime prerequisite.

@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- TIAO Engineering (ROADMAP R3): the single desktop app. TIA work is done by the
+       net48 engine (TiaOpennessApp.exe, also the CLI), started as a child process. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>Tiao</RootNamespace>
+    <AssemblyName>TIAO</AssemblyName>
+    <Product>TIAO Engineering</Product>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Core\TiaOpenness.Core.csproj" />
+  </ItemGroup>
+
+  <!-- Shared Windows 11 (Fluent) look, also used by TiaCatalogAdmin and TiaTopologyEditor. -->
+  <ItemGroup>
+    <Page Include="..\Shared\Wpf\Theme.xaml" Link="Theme.xaml" />
+    <Compile Include="..\Shared\Wpf\ThemeBrushes.cs" Link="ThemeBrushes.cs" />
+  </ItemGroup>
+
+</Project>

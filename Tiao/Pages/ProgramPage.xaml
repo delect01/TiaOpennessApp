@@ -1,0 +1,82 @@
+<UserControl x:Class="Tiao.Pages.ProgramPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel>
+        <TextBlock Text="Program" Style="{StaticResource TitleText}" />
+        <TextBlock Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,4,0,0"
+                   Text="Program blocks, PLC data types and tag tables as SimaticML files, with their structure in &lt;Project&gt;\Program\ProgramBlocks.db." />
+
+        <!-- Extract -->
+        <TextBlock Text="Extract from a TIA project" Style="{StaticResource SectionHeader}" />
+        <Border Style="{StaticResource Card}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                </Grid.RowDefinitions>
+                <TextBlock Text="TIA project (.ap21)" Style="{StaticResource FieldLabel}" />
+                <TextBox Grid.Column="1" x:Name="SourceBox" TextChanged="SourceBox_TextChanged" />
+                <Button Grid.Column="2" Content="…" Click="BrowseSource_Click" Margin="6,0,0,0" />
+
+                <TextBlock Grid.Row="1" Text="Project name" Style="{StaticResource FieldLabel}" />
+                <TextBox Grid.Row="1" Grid.Column="1" x:Name="NameBox" ToolTip="Folder name under the data root (default: the TIA project name)" />
+
+                <TextBlock Grid.Row="2" Text="Only PLC" Style="{StaticResource FieldLabel}" />
+                <TextBox Grid.Row="2" Grid.Column="1" x:Name="DeviceBox" ToolTip="Optional: export only the PLC devices whose name matches" />
+
+                <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Margin="0,6,0,0">
+                    <Button x:Name="ExtractButton" Content="Extract program" Style="{StaticResource PrimaryButton}" Click="Extract_Click" />
+                    <TextBlock x:Name="ExtractHint" Style="{StaticResource SecondaryText}" VerticalAlignment="Center" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Current project -->
+        <TextBlock x:Name="CurrentHeader" Text="Program of the selected project" Style="{StaticResource SectionHeader}" />
+        <Border Style="{StaticResource Card}">
+            <StackPanel>
+                <TextBlock x:Name="SummaryText" TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                    <Button x:Name="InfoButton" Content="Show structure and check XML" Click="Info_Click" />
+                    <Button x:Name="OpenButton" Content="Open folder" Click="Open_Click" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- Generate -->
+        <TextBlock Text="Generate the program in a TIA project" Style="{StaticResource SectionHeader}" />
+        <Border Style="{StaticResource Card}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                </Grid.RowDefinitions>
+                <TextBlock Text="Template (.ap21)" Style="{StaticResource FieldLabel}" />
+                <TextBox Grid.Column="1" x:Name="TemplateBox"
+                         ToolTip="TIA project with the hardware (e.g. the one created on the Hardware page). It is not modified: a copy is made." />
+                <Button Grid.Column="2" Content="…" Click="BrowseTemplate_Click" Margin="6,0,0,0" />
+
+                <TextBlock Grid.Row="1" Text="Target folder" Style="{StaticResource FieldLabel}" />
+                <TextBox Grid.Row="1" Grid.Column="1" x:Name="TargetBox" />
+                <Button Grid.Row="1" Grid.Column="2" Content="…" Click="BrowseTarget_Click" Margin="6,0,0,0" />
+
+                <TextBlock Grid.Row="2" Text="New project name" Style="{StaticResource FieldLabel}" />
+                <TextBox Grid.Row="2" Grid.Column="1" x:Name="NewNameBox" />
+
+                <WrapPanel Grid.Row="3" Grid.Column="1" Margin="0,6">
+                    <CheckBox x:Name="OverrideCheck" Content="Replace blocks that already exist in the template" Margin="0,0,16,0" />
+                    <CheckBox x:Name="CompileCheck" Content="Compile" IsChecked="True" Margin="0,0,16,0" />
+                    <CheckBox x:Name="ForceCheck" Content="Generate even if XML files changed" />
+                </WrapPanel>
+
+                <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Margin="0,6,0,0">
+                    <Button x:Name="GenerateButton" Content="Generate program" Style="{StaticResource PrimaryButton}" Click="Generate_Click" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </StackPanel>
+</UserControl>

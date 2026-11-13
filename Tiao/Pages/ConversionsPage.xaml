@@ -1,0 +1,53 @@
+<UserControl x:Class="Tiao.Pages.ConversionsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel>
+        <TextBlock Text="CSV conversions" Style="{StaticResource TitleText}" />
+        <TextBlock Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,4,0,0"
+                   Text="Database files of the selected project to CSV (to read or edit them in Excel) and back. Converting back keeps the previous database (.bak)." />
+
+        <TextBlock x:Name="ProjectHeader" Text="Project" Style="{StaticResource SectionHeader}" />
+        <Border Style="{StaticResource Card}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition /><RowDefinition />
+                </Grid.RowDefinitions>
+                <TextBlock Text="CSV folder" Style="{StaticResource FieldLabel}" />
+                <TextBox Grid.Column="1" x:Name="FolderBox" ToolTip="Default: &lt;Project&gt;\Csv" />
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="6,0,0,0">
+                    <Button Content="…" Click="Browse_Click" />
+                    <Button Content="Default" Click="Default_Click" />
+                    <Button Content="Open" Click="Open_Click" Margin="0" />
+                </StackPanel>
+                <TextBlock Grid.Row="1" Grid.Column="1" x:Name="StateText" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,2,0,0" />
+            </Grid>
+        </Border>
+
+        <TextBlock Text="Hardware" Style="{StaticResource SectionHeader}" />
+        <Border Style="{StaticResource Card}">
+            <StackPanel>
+                <TextBlock Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"
+                           Text="Devices, Modules, Subnets, Interfaces, ModuleAddresses, IoTags and Catalog .csv" />
+                <StackPanel Orientation="Horizontal">
+                    <Button x:Name="HwToCsvButton" Content="Hardware .db → CSV" Click="HwToCsv_Click" />
+                    <Button x:Name="CsvToHwButton" Content="CSV → Hardware .db" Click="CsvToHw_Click" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <TextBlock Text="Program" Style="{StaticResource SectionHeader}" />
+        <Border Style="{StaticResource Card}">
+            <StackPanel>
+                <TextBlock Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"
+                           Text="Blocks.csv plus the blocks, types and tags XML folders" />
+                <StackPanel Orientation="Horizontal">
+                    <Button x:Name="PrgToCsvButton" Content="ProgramBlocks.db → CSV" Click="PrgToCsv_Click" />
+                    <Button x:Name="CsvToPrgButton" Content="CSV → ProgramBlocks.db" Click="CsvToPrg_Click" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

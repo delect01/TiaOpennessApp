@@ -21,6 +21,9 @@
     <Compile Remove="Shared\**" />
     <None Remove="Shared\**" />
     <Page Remove="Shared\**" />
+    <Compile Remove="Tiao\**" />
+    <None Remove="Tiao\**" />
+    <Page Remove="Tiao\**" />
     <ProjectReference Include="Core\TiaOpenness.Core.csproj" />
   </ItemGroup>
 
