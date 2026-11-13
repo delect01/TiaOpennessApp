@@ -2043,14 +2043,14 @@ namespace TiaOpennessApp
             Console.WriteLine($"  Hardware        {TiaoPaths.HardwareDir}{State(TiaoPaths.HardwareDir)}");
             Console.WriteLine($"  Catalog         {TiaoPaths.CatalogDir}{State(TiaoPaths.CatalogDir)}");
             Console.WriteLine($"  Program         {TiaoPaths.ProgramDir}{State(TiaoPaths.ProgramDir)}");
-            Console.WriteLine($"  Exports         {TiaoPaths.ExportsDir}{State(TiaoPaths.ExportsDir)}");
+            Console.WriteLine($"  Csv             {TiaoPaths.CsvDir}{State(TiaoPaths.CsvDir)}");
             Console.WriteLine($"Approved catalog: {(string.IsNullOrWhiteSpace(settings.ApprovedCatalogRoot) ? "(not set)" : settings.ApprovedCatalogRoot)}");
             Console.WriteLine();
             Console.WriteLine("Per project, e.g. <P> = AE82:");
             Console.WriteLine($"  {TiaoPaths.HardwareDb("AE82")}");
             Console.WriteLine($"  {TiaoPaths.ProgramBlocksDb("AE82")}");
             Console.WriteLine($"  {TiaoPaths.ProgramBlocksXmlDir("AE82")}\\...\\<Block>.xml");
-            Console.WriteLine($"  {TiaoPaths.ExportsProjectDir("AE82")}\\*.csv");
+            Console.WriteLine($"  {TiaoPaths.CsvProjectDir("AE82")}\\*.csv");
         }
 
         private static void CheckAllowlist()

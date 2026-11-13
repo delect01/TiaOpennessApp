@@ -58,18 +58,18 @@ dotnet run -- <command> [arguments...]
 | `--kit-from-device` | (Administrador) Crea un kit a partir d'un dispositiu d'un projecte |
 | `--kit-list` | Mostra els kits d'una base de dades font o d'un catàleg aprovat |
 | `--assign-kits` | Enllaça els dispositius d'un `project.db` amb els seus kits aprovats |
-| `--paths` | Mostra les carpetes de dades TIAO (`Hardware`, `Catalog`, `Program`, `Exports`); amb `--create` les crea |
+| `--paths` | Mostra les carpetes de dades TIAO (`Hardware`, `Catalog`, `Program`, `Csv`); amb `--create` les crea |
 | `--set-data-root` | Canvia l'arrel de dades TIAO (`--default` = `Documents\TIAO`) |
 | `--set-approved-catalog` | Desa la carpeta del catàleg aprovat a la configuració compartida |
 | `--extract-hardware` | Extreu dispositius, mòduls, xarxes, adreces I/Q i I/O tags d'un projecte TIA a `Hardware\<P>.db` (+ golden `Hardware\<P>.aml`) |
 | `--generate-hardware` | Genera el projecte de hardware TIA des de `Hardware\<P>.db` |
 | `--extract-catalog` | Afegeix els tipus de hardware d'un projecte TIA a `Catalog\<C>.db` |
-| `--hardware-to-csv` | Converteix `Hardware\<P>.db` als CSV a `Exports\<P>\` |
+| `--hardware-to-csv` | Converteix `Hardware\<P>.db` als CSV a `Csv\<P>\` |
 | `--csv-to-hardware` | Converteix una carpeta de CSV a `Hardware\<P>.db` |
 | `--extract-program` | Extreu blocs, UDT i taules de variables d'un projecte TIA a `Program\<P>\` (`ProgramBlocks.db` + XML) |
 | `--generate-program` | Importa el programa de `Program\<P>\` en una còpia d'un projecte plantilla |
 | `--program-info` | Mostra l'estructura de `ProgramBlocks.db` i comprova els XML |
-| `--program-to-csv` | Converteix `Program\<P>\` a `Exports\<P>\` (`Blocks.csv` + XML) |
+| `--program-to-csv` | Converteix `Program\<P>\` a `Csv\<P>\` (`Blocks.csv` + XML) |
 | `--csv-to-program` | Converteix una carpeta `Blocks.csv` + XML a `Program\<P>\` |
 | `--add-kit` | Afegeix a un `project.db` una còpia d'un kit aprovat (adreces I/Q i tags automàtics) |
 
@@ -798,7 +798,7 @@ TIAO\
   Catalog\   <Catàleg>.db (+ <Catàleg>.files\)
   Program\   <Projecte>\ProgramBlocks.db
              <Projecte>\blocks\...\<Bloc>.xml
-  Exports\   <Projecte>\*.csv
+  Csv\       <Projecte>\*.csv
 ```
 
 ```
@@ -841,7 +841,7 @@ TiaOpennessApp --csv-to-hardware <directoriCsv> <P|hardware.db> [--catalog=<Cata
   els tipus del projecte que encara no hi són. No modifica tipus existents ni kits.
   És la mateixa base de dades font que fa servir TiaCatalogAdmin.
 - **`--hardware-to-csv`**: escriu els CSV (`Devices`, `Modules`, `Subnets`, `Interfaces`,
-  `ModuleAddresses`, `IoTags`, `Blocks` si n'hi ha, i `Catalog.csv`) a `Exports\<P>\`.
+  `ModuleAddresses`, `IoTags`, `Blocks` si n'hi ha, i `Catalog.csv`) a `Csv\<P>\`.
 - **`--csv-to-hardware`**: el procés invers. La base de dades nova només substitueix
   l'existent si la importació va bé; l'anterior es conserva com a `<P>.db.bak`.
 

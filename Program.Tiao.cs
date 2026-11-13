@@ -48,7 +48,7 @@ namespace TiaOpennessApp
 
                 case "--hardware-to-csv":
                     if (positional.Length < 1)
-                        return Usage("--hardware-to-csv <P|hardware.db> [outputDir]   (default Exports\\<P>)");
+                        return Usage("--hardware-to-csv <P|hardware.db> [outputDir]   (default Csv\\<P>)");
                     HardwareToCsv(positional[0], positional.Length >= 2 ? positional[1] : null);
                     return true;
 
@@ -79,7 +79,7 @@ namespace TiaOpennessApp
 
                 case "--program-to-csv":
                     if (positional.Length < 1)
-                        return Usage("--program-to-csv <P|ProgramBlocks.db> [outputDir]   (default Exports\\<P>)");
+                        return Usage("--program-to-csv <P|ProgramBlocks.db> [outputDir]   (default Csv\\<P>)");
                     ProgramToCsv(positional[0], positional.Length >= 2 ? positional[1] : null);
                     return true;
 
@@ -274,7 +274,7 @@ namespace TiaOpennessApp
         private static void HardwareToCsv(string projectOrDb, string? outputDir)
         {
             string hardwareDb = HardwareDbService.ResolveHardwareDb(projectOrDb);
-            string output = outputDir ?? TiaoPaths.ExportsProjectDir(HardwareDbService.ProjectNameOf(hardwareDb));
+            string output = outputDir ?? TiaoPaths.CsvProjectDir(HardwareDbService.ProjectNameOf(hardwareDb));
             DbExportResult result = HardwareDbService.ToCsv(hardwareDb, output);
 
             Console.WriteLine($"Hardware database: {result.DbPath}");
@@ -397,7 +397,7 @@ namespace TiaOpennessApp
         {
             if (!TryReadProgram(projectOrPath, out ProgramDbContent content))
                 return;
-            string output = outputDir ?? TiaoPaths.ExportsProjectDir(Path.GetFileName(content.ProgramDir));
+            string output = outputDir ?? TiaoPaths.CsvProjectDir(Path.GetFileName(content.ProgramDir));
             ProgramDbSummary summary = ProgramDbService.ToCsv(content.ProgramDir, output);
             Console.WriteLine($"Program database: {summary.DbPath}");
             Console.WriteLine($"CSV folder:       {Path.GetFullPath(output)}  (Blocks.csv + blocks\\, types\\, tags\\)");

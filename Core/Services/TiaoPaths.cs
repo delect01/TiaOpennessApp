@@ -12,7 +12,7 @@ namespace TiaOpennessApp.Services
     ///   Catalog\&lt;Catalog&gt;.db (+ &lt;Catalog&gt;.files\)
     ///   Program\&lt;Project&gt;\ProgramBlocks.db
     ///   Program\&lt;Project&gt;\blocks\...\&lt;Block&gt;.xml
-    ///   Exports\&lt;Project&gt;\*.csv
+    ///   Csv\&lt;Project&gt;\*.csv
     /// </code>
     /// Root resolution: TIAO_ROOT environment variable, then <see cref="TiaoSettings.DataRoot"/>,
     /// then Documents\TIAO. (The older <see cref="AppPaths"/> imports/exports/catalog folders
@@ -25,7 +25,7 @@ namespace TiaOpennessApp.Services
         public const string HardwareFolderName = "Hardware";
         public const string CatalogFolderName = "Catalog";
         public const string ProgramFolderName = "Program";
-        public const string ExportsFolderName = "Exports";
+        public const string CsvFolderName = "Csv";
         public const string ProgramBlocksFileName = "ProgramBlocks.db";
         public const string BlocksFolderName = "blocks";
         public const string DbExtension = ".db";
@@ -62,13 +62,13 @@ namespace TiaOpennessApp.Services
         public static string HardwareDir => Path.Combine(Root, HardwareFolderName);
         public static string CatalogDir => Path.Combine(Root, CatalogFolderName);
         public static string ProgramDir => Path.Combine(Root, ProgramFolderName);
-        public static string ExportsDir => Path.Combine(Root, ExportsFolderName);
+        public static string CsvDir => Path.Combine(Root, CsvFolderName);
 
         /// <summary>Creates the root and its four folders. Returns the root.</summary>
         public static string EnsureFolders()
         {
             string root = Root;
-            foreach (string folder in new[] { HardwareFolderName, CatalogFolderName, ProgramFolderName, ExportsFolderName })
+            foreach (string folder in new[] { HardwareFolderName, CatalogFolderName, ProgramFolderName, CsvFolderName })
                 Directory.CreateDirectory(Path.Combine(root, folder));
             return root;
         }
@@ -104,9 +104,9 @@ namespace TiaOpennessApp.Services
         public static string ProgramBlocksXmlDir(string projectName) =>
             Path.Combine(ProgramProjectDir(projectName), BlocksFolderName);
 
-        /// <summary>Exports\&lt;Project&gt;</summary>
-        public static string ExportsProjectDir(string projectName) =>
-            Path.Combine(ExportsDir, SafeName(projectName));
+        /// <summary>Csv\&lt;Project&gt;</summary>
+        public static string CsvProjectDir(string projectName) =>
+            Path.Combine(CsvDir, SafeName(projectName));
 
         /// <summary>
         /// Project name from a TIA project path (.ap21 file or its folder) or a plain name:

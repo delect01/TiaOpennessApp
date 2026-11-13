@@ -454,7 +454,7 @@ TIAO\
   Catalog\   <Catalog>.db (+ .files\)     hardware module catalog (+ kits), built directly from TIA
   Program\   <Project>\ProgramBlocks.db   program structure: folders, blocks, number, type, language, safety, F-group…
              <Project>\blocks\…\<Block>.xml   SimaticML as exported by TIA (folder tree preserved)
-  Exports\   <Project>\*.csv              .db <-> CSV conversions (both directions)
+  Csv\       <Project>\*.csv              .db <-> CSV conversions (both directions)
 ```
 
 ### Main functions
@@ -467,7 +467,7 @@ TIAO\
 | Catalog | Types, kits, files, publish (today's `TiaCatalogAdmin`) — admin | |
 | Program | Extract program blocks + structure | TIA → `ProgramBlocks.db` + XML |
 | Program | Generate the TIA program | `ProgramBlocks.db` + XML → TIA |
-| Conversions | .db → CSV and CSV → .db | `Exports\<P>\` |
+| Conversions | .db → CSV and CSV → .db | `Csv\<P>\` |
 | Editor | Project editor from kits (today's `TiaTopologyEditor`) | |
 | *Future* | Program-block catalog (.db) + program editor (like the topology editor) | |
 
@@ -476,12 +476,12 @@ TIAO\
 #### R0 - Data root + settings
 - [x] `TiaoPaths` in Core: root (env `TIAO_ROOT` → settings `DataRoot` → `Documents\TIAO`),
       per-project paths (`HardwareDb`, `CatalogDb`/`CatalogFilesDir`, `ProgramBlocksDb`/`ProgramBlocksXmlDir`,
-      `ExportsProjectDir`), `ProjectNameFrom(.ap21 path)`, `SafeName`, `EnsureFolders`.
+      `CsvProjectDir`), `ProjectNameFrom(.ap21 path)`, `SafeName`, `EnsureFolders`.
 - [x] `TiaoSettings`: shared `%AppData%\TIAO\settings.json` (`DataRoot`, `ApprovedCatalogRoot`,
       `Remembered` values; env `TIAO_SETTINGS` overrides the file).
 - [x] CLI: `--paths [--create]`, `--set-data-root <dir>|--default`, `--set-approved-catalog <dir>|--default`.
 - Note: the old `AppPaths` (installed mode) already creates `Documents\TIAO\{imports,exports,catalog}`;
-  same folders as `Exports`/`Catalog` on Windows. Old defaults are retired in R1.
+  same folder as `Catalog` on Windows. Old defaults are retired in R3. (2026-11-13: data folder `Exports` renamed `Csv`.)
 - **Gate:** CLI tested with a temporary settings file (default / settings / env root, create, reset, usage error).
 
 #### R1 - Engine: hardware + catalog to .db, conversions
@@ -490,7 +490,7 @@ TIAO\
 - [x] `--generate-hardware`: `Hardware\<P>.db` → TIA (option 3 pipeline, DB input, types stored in the
       .db, golden `Hardware\<P>.aml`). Admin function: no approved-catalog check.
 - [x] `--extract-catalog`: TIA → `Catalog\<C>.db` (catalog source .db; adds missing types, keeps kits).
-- [x] `--hardware-to-csv` / `--csv-to-hardware`: `.db` ↔ CSV in `Exports\<P>\`; a failed import leaves
+- [x] `--hardware-to-csv` / `--csv-to-hardware`: `.db` ↔ CSV in `Csv\<P>\`; a failed import leaves
       the existing .db unchanged, the previous one is kept as `.db.bak`. Core: `HardwareDbService`.
 - [ ] Engine output protocol for the GUI → moved to R3 (exit codes 0/1/2 already uniform here).
 - [ ] Retire the old `AppPaths` defaults (`imports`/`exports`/`catalog`) → with the console menu in R3.
