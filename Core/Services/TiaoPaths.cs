@@ -1,22 +1,22 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
 namespace TiaOpennessApp.Services
 {
     /// <summary>
-    /// Data layout of the TIAO app (ROADMAP section R):
+    /// Data layout of TIAO Engineering (ROADMAP section R), one folder per project:
     /// <code>
-    /// &lt;root&gt;\                      default %USERPROFILE%\Documents\TIAO
-    ///   Hardware\&lt;Project&gt;.db
-    ///   Catalog\&lt;Catalog&gt;.db (+ &lt;Catalog&gt;.files\)
-    ///   Program\&lt;Project&gt;\ProgramBlocks.db
-    ///   Program\&lt;Project&gt;\blocks\...\&lt;Block&gt;.xml
-    ///   Csv\&lt;Project&gt;\*.csv
+    /// &lt;root&gt;\                       default %USERPROFILE%\Documents\TIAO
+    ///   Catalog\&lt;Catalog&gt;.db (+ &lt;Catalog&gt;.files\)      shared by all projects
+    ///   &lt;Project&gt;\
+    ///     Hardware\&lt;Project&gt;.db (+ &lt;Project&gt;.aml golden)
+    ///     Program\ProgramBlocks.db + blocks\ types\ tags\ (SimaticML)
+    ///     Csv\*.csv
     /// </code>
     /// Root resolution: TIAO_ROOT environment variable, then <see cref="TiaoSettings.DataRoot"/>,
-    /// then Documents\TIAO. (The older <see cref="AppPaths"/> imports/exports/catalog folders
-    /// stay in use until the functions move to this layout.)
+    /// then Documents\TIAO.
     /// </summary>
     public static class TiaoPaths
     {
@@ -30,6 +30,12 @@ namespace TiaOpennessApp.Services
         public const string BlocksFolderName = "blocks";
         public const string DbExtension = ".db";
         public const string CatalogFilesSuffix = ".files";
+
+        /// <summary>Data folders of a project.</summary>
+        public static readonly string[] ProjectFolderNames = { HardwareFolderName, ProgramFolderName, CsvFolderName };
+
+        /// <summary>Names a project cannot take (they are folders of the root).</summary>
+        private static readonly string[] ReservedNames = { CatalogFolderName };
 
         /// <summary>Documents\TIAO of the current user.</summary>
         public static string DefaultRoot => Path.Combine(AppPaths.DocumentsDirectory, DefaultFolderName);
@@ -57,32 +63,81 @@ namespace TiaOpennessApp.Services
             return "default";
         }
 
-        // ------------------------------------------------------------------ folders
+        // ------------------------------------------------------------------ root folders
 
-        public static string HardwareDir => Path.Combine(Root, HardwareFolderName);
         public static string CatalogDir => Path.Combine(Root, CatalogFolderName);
-        public static string ProgramDir => Path.Combine(Root, ProgramFolderName);
-        public static string CsvDir => Path.Combine(Root, CsvFolderName);
 
-        /// <summary>Creates the root and its four folders. Returns the root.</summary>
+        /// <summary>Creates the root and its Catalog folder. Returns the root.</summary>
         public static string EnsureFolders()
         {
             string root = Root;
-            foreach (string folder in new[] { HardwareFolderName, CatalogFolderName, ProgramFolderName, CsvFolderName })
-                Directory.CreateDirectory(Path.Combine(root, folder));
+            Directory.CreateDirectory(Path.Combine(root, CatalogFolderName));
             return root;
         }
 
-        // ------------------------------------------------------------------ per project / catalog
+        /// <summary>Project folders of the root: folders (other than Catalog) holding Hardware, Program or Csv.</summary>
+        public static List<string> ListProjects()
+        {
+            string root = Root;
+            if (!Directory.Exists(root))
+                return new List<string>();
+            return Directory.GetDirectories(root)
+                .Select(Path.GetFileName)
+                .Where(name => !IsReserved(name!)
+                               && ProjectFolderNames.Any(f => Directory.Exists(Path.Combine(root, name!, f))))
+                .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+                .ToList()!;
+        }
 
-        /// <summary>Hardware\&lt;Project&gt;.db</summary>
+        // ------------------------------------------------------------------ per project
+
+        /// <summary>&lt;root&gt;\&lt;Project&gt;</summary>
+        public static string ProjectDir(string projectName) => Path.Combine(Root, ProjectFolder(projectName));
+
+        /// <summary>&lt;Project&gt;\Hardware</summary>
+        public static string HardwareDir(string projectName) => Path.Combine(ProjectDir(projectName), HardwareFolderName);
+
+        /// <summary>&lt;Project&gt;\Hardware\&lt;Project&gt;.db</summary>
         public static string HardwareDb(string projectName) =>
-            Path.Combine(HardwareDir, SafeName(projectName) + DbExtension);
+            Path.Combine(HardwareDir(projectName), SafeName(projectName) + DbExtension);
 
-        /// <summary>Hardware\&lt;Project&gt;.aml: CAx "golden" export of the source project, used to
-        /// recreate GSD devices (no gsdml licence needed) when generating from Hardware\&lt;Project&gt;.db.</summary>
+        /// <summary>&lt;Project&gt;\Hardware\&lt;Project&gt;.aml: CAx "golden" export of the source project, used to
+        /// recreate GSD devices (no gsdml licence needed) when generating from the hardware .db.</summary>
         public static string HardwareGoldenAml(string projectName) =>
-            Path.Combine(HardwareDir, SafeName(projectName) + ".aml");
+            Path.Combine(HardwareDir(projectName), SafeName(projectName) + ".aml");
+
+        /// <summary>&lt;Project&gt;\Program</summary>
+        public static string ProgramProjectDir(string projectName) =>
+            Path.Combine(ProjectDir(projectName), ProgramFolderName);
+
+        /// <summary>&lt;Project&gt;\Program\ProgramBlocks.db</summary>
+        public static string ProgramBlocksDb(string projectName) =>
+            Path.Combine(ProgramProjectDir(projectName), ProgramBlocksFileName);
+
+        /// <summary>&lt;Project&gt;\Program\blocks (SimaticML files, TIA folder tree kept below it).</summary>
+        public static string ProgramBlocksXmlDir(string projectName) =>
+            Path.Combine(ProgramProjectDir(projectName), BlocksFolderName);
+
+        /// <summary>&lt;Project&gt;\Csv</summary>
+        public static string CsvProjectDir(string projectName) =>
+            Path.Combine(ProjectDir(projectName), CsvFolderName);
+
+        /// <summary>
+        /// Project name of a data folder or file of the layout:
+        /// &lt;P&gt;\Program, &lt;P&gt;\Csv, &lt;P&gt;\Hardware\&lt;P&gt;.db -> &lt;P&gt;. Otherwise the folder / file name.
+        /// </summary>
+        public static string ProjectNameOfPath(string path)
+        {
+            string full = Path.GetFullPath(path).TrimEnd('\\', '/');
+            if (File.Exists(full) || Path.HasExtension(full) && !Directory.Exists(full))
+                return Path.GetFileNameWithoutExtension(full);
+            string name = Path.GetFileName(full);
+            if (ProjectFolderNames.Any(f => string.Equals(f, name, StringComparison.OrdinalIgnoreCase)))
+                return Path.GetFileName(Path.GetDirectoryName(full)!);
+            return name;
+        }
+
+        // ------------------------------------------------------------------ catalog
 
         /// <summary>Catalog\&lt;Catalog&gt;.db</summary>
         public static string CatalogDb(string catalogName) =>
@@ -92,21 +147,7 @@ namespace TiaOpennessApp.Services
         public static string CatalogFilesDir(string catalogName) =>
             Path.Combine(CatalogDir, SafeName(catalogName) + CatalogFilesSuffix);
 
-        /// <summary>Program\&lt;Project&gt;</summary>
-        public static string ProgramProjectDir(string projectName) =>
-            Path.Combine(ProgramDir, SafeName(projectName));
-
-        /// <summary>Program\&lt;Project&gt;\ProgramBlocks.db</summary>
-        public static string ProgramBlocksDb(string projectName) =>
-            Path.Combine(ProgramProjectDir(projectName), ProgramBlocksFileName);
-
-        /// <summary>Program\&lt;Project&gt;\blocks (SimaticML files, TIA folder tree kept below it).</summary>
-        public static string ProgramBlocksXmlDir(string projectName) =>
-            Path.Combine(ProgramProjectDir(projectName), BlocksFolderName);
-
-        /// <summary>Csv\&lt;Project&gt;</summary>
-        public static string CsvProjectDir(string projectName) =>
-            Path.Combine(CsvDir, SafeName(projectName));
+        // ------------------------------------------------------------------ names
 
         /// <summary>
         /// Project name from a TIA project path (.ap21 file or its folder) or a plain name:
@@ -132,5 +173,16 @@ namespace TiaOpennessApp.Services
                 throw new ArgumentException($"'{name}' cannot be used as a file name.", nameof(name));
             return safe;
         }
+
+        private static string ProjectFolder(string projectName)
+        {
+            string safe = SafeName(projectName);
+            if (IsReserved(safe))
+                throw new ArgumentException($"'{projectName}' cannot be used as a project name (reserved folder).", nameof(projectName));
+            return safe;
+        }
+
+        private static bool IsReserved(string name) =>
+            ReservedNames.Any(r => string.Equals(r, name, StringComparison.OrdinalIgnoreCase));
     }
 }

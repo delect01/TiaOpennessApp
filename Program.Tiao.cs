@@ -19,6 +19,21 @@ namespace TiaOpennessApp
         /// <summary>Runs a TIAO command; false if <paramref name="command"/> is not one of them.</summary>
         private static bool TryRunTiaoCommand(string command, string[] args)
         {
+            try
+            {
+                return RunTiaoCommand(command, args);
+            }
+            catch (ArgumentException ex)
+            {
+                // Bad names or paths (e.g. a reserved project name): a usage error, not a crash.
+                Console.WriteLine($"ERROR: {ex.Message}");
+                Environment.ExitCode = 2;
+                return true;
+            }
+        }
+
+        private static bool RunTiaoCommand(string command, string[] args)
+        {
             string[] positional = args.Skip(1).Where(a => !a.StartsWith("--", StringComparison.Ordinal)).ToArray();
             string? Option(string name) => args.Skip(1)
                 .FirstOrDefault(a => a.StartsWith("--" + name + "=", StringComparison.OrdinalIgnoreCase))
@@ -56,6 +71,10 @@ namespace TiaOpennessApp
                     if (positional.Length < 2)
                         return Usage("--csv-to-hardware <csvDir> <P|hardware.db> [--catalog=<Catalog.csv>]");
                     CsvToHardware(positional[0], positional[1], Option("catalog"));
+                    return true;
+
+                case "--migrate-layout":
+                    MigrateLayout(Flag("dry-run"));
                     return true;
 
                 case "--extract-program":
@@ -304,7 +323,26 @@ namespace TiaOpennessApp
             Environment.ExitCode = result.Success ? 0 : 1;
         }
 
-        // ------------------------------------------------------------------ TIA -> Program\<P>
+        // ------------------------------------------------------------------ layout migration
+
+        private static void MigrateLayout(bool dryRun)
+        {
+            string root = TiaoPaths.Root;
+            Console.WriteLine($"Data root: {root}{(dryRun ? "  (dry run: nothing is moved)" : string.Empty)}");
+            MigrationReport report = TiaoLayoutMigration.Migrate(root, dryRun);
+            foreach (string moved in report.Moved)
+                Console.WriteLine($"  {(dryRun ? "WOULD MOVE" : "MOVED")} {moved}");
+            foreach (string skipped in report.Skipped)
+                Console.WriteLine($"  SKIPPED {skipped}");
+            foreach (string removed in report.RemovedFolders)
+                Console.WriteLine($"  REMOVED empty {removed}");
+            Console.WriteLine(report.Moved.Count == 0 && report.Skipped.Count == 0
+                ? "Nothing to migrate."
+                : $"{report.Moved.Count} item(s) {(dryRun ? "to move" : "moved")}, {report.Skipped.Count} skipped.");
+            Environment.ExitCode = report.Skipped.Count == 0 ? 0 : 1;
+        }
+
+        // ------------------------------------------------------------------ TIA -> <P>\Program
 
         private static void ExtractProgram(string projectPath, string? name, string? deviceFilter)
         {
@@ -359,7 +397,7 @@ namespace TiaOpennessApp
 
             var parse = new GenerationParseResult();
             parse.Document.Blocks = content.Blocks;
-            string name = projectName ?? Path.GetFileName(programDir) + "_program";
+            string name = projectName ?? TiaoPaths.ProjectNameOfPath(programDir) + "_program";
 
             using var connection = new TiaConnection();
             bool ok = RunBlocksGeneration(connection, templatePath, parse, programDir, targetDirectory, name,
@@ -397,7 +435,7 @@ namespace TiaOpennessApp
         {
             if (!TryReadProgram(projectOrPath, out ProgramDbContent content))
                 return;
-            string output = outputDir ?? TiaoPaths.CsvProjectDir(Path.GetFileName(content.ProgramDir));
+            string output = outputDir ?? TiaoPaths.CsvProjectDir(TiaoPaths.ProjectNameOfPath(content.ProgramDir));
             ProgramDbSummary summary = ProgramDbService.ToCsv(content.ProgramDir, output);
             Console.WriteLine($"Program database: {summary.DbPath}");
             Console.WriteLine($"CSV folder:       {Path.GetFullPath(output)}  (Blocks.csv + blocks\\, types\\, tags\\)");

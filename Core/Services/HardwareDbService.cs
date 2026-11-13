@@ -58,7 +58,7 @@ namespace TiaOpennessApp.Services
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
 
             string building = target + ".new";
-            DbImportResult result = new DatabaseImportService().ImportFromImports(building, csvDir, catalog);
+            DbImportResult result = new DatabaseImportService().ImportFromImports(building, csvDir, catalog, includeBlocks: false);
             if (!result.Success)
             {
                 DeleteDatabase(building);

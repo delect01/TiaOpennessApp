@@ -271,7 +271,7 @@ namespace TiaOpennessApp.Services
             try
             {
                 IReadOnlyList<BlockSpec> blocks = fill(building);
-                summary = Write(building, blocks, source, projectName ?? Path.GetFileName(target));
+                summary = Write(building, blocks, source, projectName ?? TiaoPaths.ProjectNameOfPath(target));
             }
             catch
             {

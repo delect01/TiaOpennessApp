@@ -25,7 +25,7 @@ namespace TiaOpennessApp.Services
             get { return ResolveImportsDirectory(); }
         }
 
-        public DbImportResult ImportFromImports(string? dbPath = null, string? importsDir = null, string? catalogCsvPath = null)
+        public DbImportResult ImportFromImports(string? dbPath = null, string? importsDir = null, string? catalogCsvPath = null, bool includeBlocks = true)
         {
             var stopwatch = Stopwatch.StartNew();
             var result = new DbImportResult();
@@ -111,8 +111,9 @@ namespace TiaOpennessApp.Services
                             () => ImportIoTags(connection, transaction, Path.Combine(resolvedImportsDir, "IoTags.csv"), deviceNames, result.Warnings), result.Errors);
 
                         // Blocks.csv is optional (only present when program blocks were exported).
+                        // TIAO hardware databases skip it: the program lives in <P>\Program.
                         string blocksPath = Path.Combine(resolvedImportsDir, "Blocks.csv");
-                        if (File.Exists(blocksPath))
+                        if (includeBlocks && File.Exists(blocksPath))
                             RunImport(connection, transaction, "blocks",
                                 () => ImportBlocks(connection, transaction, blocksPath, deviceNames, result.Warnings), result.Errors);
 

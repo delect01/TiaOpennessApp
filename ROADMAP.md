@@ -450,11 +450,12 @@ packaging) is absorbed by this section.
 
 ```
 TIAO\
-  Hardware\  <Project>.db                 devices, modules, subnets, interfaces, I/Q, tags (schema v3)
-  Catalog\   <Catalog>.db (+ .files\)     hardware module catalog (+ kits), built directly from TIA
-  Program\   <Project>\ProgramBlocks.db   program structure: folders, blocks, number, type, language, safety, F-group…
-             <Project>\blocks\…\<Block>.xml   SimaticML as exported by TIA (folder tree preserved)
-  Csv\       <Project>\*.csv              .db <-> CSV conversions (both directions)
+  Catalog\   <Catalog>.db (+ .files\)     hardware module catalog (+ kits), shared by all projects
+  <Project>\                              (project-first layout since R3.1)
+    Hardware\  <Project>.db (+ .aml)      devices, modules, subnets, interfaces, I/Q, tags (schema v3) + CAx golden
+    Program\   ProgramBlocks.db           program structure: folders, blocks, number, type, language, XML hash
+               blocks\ types\ tags\       SimaticML as exported by TIA (folder tree preserved)
+    Csv\       *.csv                      .db <-> CSV conversions (both directions)
 ```
 
 ### Main functions
@@ -511,6 +512,26 @@ TIAO\
   Pending: user run in TIA of extract-program → generate-program on the generate-hardware result.
 
 #### R3 - Unified WPF app
+- [x] **R3.1 Project-first data layout** (user request 2026-11-13): one folder per project holding its
+      three data folders, instead of one project subfolder inside each data folder. The catalog is
+      not per project and stays at the root:
+      ```
+      TIAO\
+        Catalog\  <Catalog>.db (+ .files\)
+        <Project>\
+          Hardware\  <Project>.db  (+ <Project>.aml golden)
+          Program\   ProgramBlocks.db + blocks\ types\ tags\
+          Csv\       *.csv (+ blocks\ types\ tags\ for the program)
+      ```
+      Change `TiaoPaths` (`HardwareDb`, `HardwareGoldenAml`, `ProgramProjectDir`, `CsvProjectDir`, `--paths`),
+      the `.bak` / `.new` swap folders, docs; offer to move existing `Hardware\`, `Program\`, `Csv\`
+      content to the new layout.
+      Done: `TiaoPaths` rewritten (`ProjectDir`, `ListProjects`, `ProjectNameOfPath`, reserved name `Catalog`),
+      `--migrate-layout [--dry-run]` (Core `TiaoLayoutMigration`, never overwrites), `--paths` lists projects.
+      Hardware .db imports ignore `Blocks.csv` (program and hardware share `<P>\Csv\`); `--hardware-to-csv`
+      no longer deletes the program's `Blocks.csv`. Tested on a copy of the user's TIAO folder.
+- Decisions (2026-11-13): app name **TIAO Engineering** (`TIAO.exe`); **Admin mode = a valid catalog
+      private key configured** in the shared settings (no lists to maintain).
 - [ ] Shell with navigation (Hardware, Catalog, Program, Conversions, Editor) running the engine with live log.
 - [ ] Move `TiaCatalogAdmin` and `TiaTopologyEditor` screens into it; Admin mode.
 - [ ] Remove the old apps and the console text menu.

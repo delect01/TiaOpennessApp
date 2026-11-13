@@ -142,15 +142,10 @@ namespace TiaOpennessApp.Services
                     });
 
                     // Schema v2+: program blocks manifest (CsvHelper writes bool? as True/False).
-                    // Only when there are blocks: hardware databases (TIAO Hardware\<P>.db) have none,
-                    // their program lives in Program\<P>\ (--program-to-csv). A stale file is removed.
-                    string blocksCsv = Path.Combine(resolvedOutputDir, "Blocks.csv");
-                    if (!HasRows(connection, "blocks"))
-                    {
-                        if (File.Exists(blocksCsv))
-                            File.Delete(blocksCsv);
-                    }
-                    else
+                    // Only when there are blocks: TIAO hardware databases have none, their program lives
+                    // in <P>\Program and --program-to-csv writes Blocks.csv into the same <P>\Csv folder,
+                    // so an existing Blocks.csv is left alone.
+                    if (HasRows(connection, "blocks"))
                     {
                         result.FileCounts.Add(new DbFileCount
                         {

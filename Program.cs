@@ -1275,7 +1275,7 @@ namespace TiaOpennessApp
                               "--export-cax-project | --import-db | --db-to-csv | --db-info | " +
                               "--catalog-keygen | --catalog-publish | --catalog-verify | --check-project-db | --generate-project-db | --create-project | " +
                               "--catalog-source-init | --kit-from-device | --kit-list | --assign-kits | --add-kit | " +
-                              "--paths | --set-data-root | --set-approved-catalog | " +
+                              "--paths | --set-data-root | --set-approved-catalog | --migrate-layout | " +
                               "--extract-hardware | --generate-hardware | --extract-catalog | --hardware-to-csv | --csv-to-hardware | " +
                               "--extract-program | --generate-program | --program-info | --program-to-csv | --csv-to-program");
         }
@@ -2040,17 +2040,24 @@ namespace TiaOpennessApp
             string State(string path) => Directory.Exists(path) ? "" : "  (missing)";
             Console.WriteLine($"Settings file:    {TiaoSettings.FilePath}{(File.Exists(TiaoSettings.FilePath) ? "" : "  (not created yet)")}");
             Console.WriteLine($"Data root:        {root}  [{TiaoPaths.RootSource(settings)}]{State(root)}");
-            Console.WriteLine($"  Hardware        {TiaoPaths.HardwareDir}{State(TiaoPaths.HardwareDir)}");
             Console.WriteLine($"  Catalog         {TiaoPaths.CatalogDir}{State(TiaoPaths.CatalogDir)}");
-            Console.WriteLine($"  Program         {TiaoPaths.ProgramDir}{State(TiaoPaths.ProgramDir)}");
-            Console.WriteLine($"  Csv             {TiaoPaths.CsvDir}{State(TiaoPaths.CsvDir)}");
             Console.WriteLine($"Approved catalog: {(string.IsNullOrWhiteSpace(settings.ApprovedCatalogRoot) ? "(not set)" : settings.ApprovedCatalogRoot)}");
             Console.WriteLine();
             Console.WriteLine("Per project, e.g. <P> = AE82:");
-            Console.WriteLine($"  {TiaoPaths.HardwareDb("AE82")}");
-            Console.WriteLine($"  {TiaoPaths.ProgramBlocksDb("AE82")}");
-            Console.WriteLine($"  {TiaoPaths.ProgramBlocksXmlDir("AE82")}\\...\\<Block>.xml");
+            Console.WriteLine($"  {TiaoPaths.HardwareDb("AE82")}  (+ AE82.aml golden)");
+            Console.WriteLine($"  {TiaoPaths.ProgramBlocksDb("AE82")}  (+ blocks\\ types\\ tags\\)");
             Console.WriteLine($"  {TiaoPaths.CsvProjectDir("AE82")}\\*.csv");
+            Console.WriteLine();
+            List<string> projects = TiaoPaths.ListProjects();
+            Console.WriteLine(projects.Count == 0 ? "Projects: none" : $"Projects ({projects.Count}):");
+            foreach (string project in projects)
+            {
+                string Has(string folder) => Directory.Exists(Path.Combine(TiaoPaths.ProjectDir(project), folder)) ? folder : new string('-', folder.Length);
+                Console.WriteLine($"  {project,-30} {string.Join("  ", TiaoPaths.ProjectFolderNames.Select(Has))}");
+            }
+            List<string> legacy = TiaoLayoutMigration.FindLegacyFolders(root);
+            if (legacy.Count > 0)
+                Console.WriteLine($"\nOld layout found ({string.Join(", ", legacy)}): run --migrate-layout to move it into project folders.");
         }
 
         private static void CheckAllowlist()
