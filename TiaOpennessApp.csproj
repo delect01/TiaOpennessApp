@@ -18,6 +18,9 @@
     <None Remove="CatalogAdmin\**" />
     <Compile Remove="Editor\**" />
     <None Remove="Editor\**" />
+    <Compile Remove="Shared\**" />
+    <None Remove="Shared\**" />
+    <Page Remove="Shared\**" />
     <ProjectReference Include="Core\TiaOpenness.Core.csproj" />
   </ItemGroup>
 

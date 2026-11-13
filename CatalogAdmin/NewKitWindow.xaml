@@ -17,7 +17,7 @@
         <DockPanel Grid.Row="1" Margin="0,0,0,6">
             <Button DockPanel.Dock="Right" Content="project.db…" Click="BrowseDb_Click" Margin="6,0,0,0" />
             <Button DockPanel.Dock="Right" Content="Folder…" Click="BrowseFolder_Click" Margin="6,0,0,0" />
-            <TextBox x:Name="SourceBox" IsReadOnly="True" Background="#FFF7F7F7" />
+            <TextBox x:Name="SourceBox" Style="{StaticResource ReadOnlyBox}" />
         </DockPanel>
 
         <ListBox Grid.Row="2" x:Name="DeviceList" SelectionMode="Extended" DisplayMemberPath="Display" SelectionChanged="DeviceList_SelectionChanged" />
@@ -41,7 +41,7 @@
         </Grid>
 
         <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
-            <Button Content="Create kit" Click="Create_Click" IsDefault="True" FontWeight="Bold" />
+            <Button Content="Create kit" Click="Create_Click" IsDefault="True" Style="{StaticResource PrimaryButton}" />
             <Button Content="Cancel" IsCancel="True" Margin="0" />
         </StackPanel>
     </Grid>

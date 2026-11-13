@@ -8,6 +8,7 @@ using Microsoft.Win32;
 using TiaOpennessApp.Models.Catalog;
 using TiaOpennessApp.Models.Generation;
 using TiaOpennessApp.Services;
+using TiaOpennessApp.Wpf;
 
 namespace TiaCatalogAdmin
 {
@@ -455,7 +456,7 @@ namespace TiaCatalogAdmin
         private void Status(string text, bool error = false)
         {
             StatusText.Text = text;
-            StatusText.Foreground = error ? System.Windows.Media.Brushes.DarkRed : System.Windows.Media.Brushes.Black;
+            ThemeBrushes.Set(StatusText, error ? ThemeBrushes.ErrorKey : ThemeBrushes.NormalKey);
         }
 
         private void Log(string line)

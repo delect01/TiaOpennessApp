@@ -4,20 +4,20 @@
         Title="TIA Catalog Admin" Height="760" Width="1180" MinHeight="500" MinWidth="900">
     <DockPanel>
         <!-- Catalog source -->
-        <Border DockPanel.Dock="Top" Padding="8" Background="#FFF3F3F3" BorderBrush="#FFDDDDDD" BorderThickness="0,0,0,1">
+        <Border DockPanel.Dock="Top" Style="{StaticResource CommandBar}">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
                     <Button Content="Open source…" Click="OpenSource_Click" />
                     <Button Content="New source…" Click="NewSource_Click" />
                     <Button x:Name="ImportTypesButton" Content="Import types from CSV…" Click="ImportTypes_Click" IsEnabled="False" />
                 </StackPanel>
-                <TextBlock x:Name="SourcePathText" VerticalAlignment="Center" Margin="8,0" Foreground="#FF555555"
+                <TextBlock x:Name="SourcePathText" VerticalAlignment="Center" Margin="8,0" Style="{StaticResource SecondaryText}"
                            Text="No catalog source open. Open or create catalog-source.db (keep it on the administrator PC)." />
             </DockPanel>
         </Border>
 
         <!-- Status -->
-        <Border DockPanel.Dock="Bottom" Padding="8,4" Background="#FFF3F3F3" BorderBrush="#FFDDDDDD" BorderThickness="0,1,0,0">
+        <Border DockPanel.Dock="Bottom" Style="{StaticResource StatusBar}">
             <TextBlock x:Name="StatusText" TextWrapping="Wrap" />
         </Border>
 
@@ -43,7 +43,7 @@
 
                     <DockPanel Grid.Column="2" x:Name="KitPanel" IsEnabled="False">
                         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,6,0,0">
-                            <Button Content="Save kit" Click="SaveKit_Click" FontWeight="Bold" />
+                            <Button Content="Save kit" Click="SaveKit_Click" Style="{StaticResource PrimaryButton}" />
                             <Button Content="Discard changes" Click="DiscardKit_Click" />
                         </StackPanel>
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -57,24 +57,24 @@
                                         <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
                                     </Grid.RowDefinitions>
                                     <TextBlock Grid.Row="0" Text="Id" VerticalAlignment="Center" />
-                                    <TextBox Grid.Row="0" Grid.Column="1" x:Name="KitIdBox" IsReadOnly="True" Background="#FFF7F7F7" />
+                                    <TextBox Grid.Row="0" Grid.Column="1" x:Name="KitIdBox" Style="{StaticResource ReadOnlyBox}" />
                                     <TextBlock Grid.Row="1" Text="Name" VerticalAlignment="Center" />
                                     <TextBox Grid.Row="1" Grid.Column="1" x:Name="KitNameBox" />
                                     <TextBlock Grid.Row="2" Text="Description" VerticalAlignment="Center" />
                                     <TextBox Grid.Row="2" Grid.Column="1" x:Name="KitDescriptionBox" />
                                     <TextBlock Grid.Row="3" Text="Device type" VerticalAlignment="Center" />
-                                    <TextBox Grid.Row="3" Grid.Column="1" x:Name="KitTypeBox" IsReadOnly="True" Background="#FFF7F7F7" />
+                                    <TextBox Grid.Row="3" Grid.Column="1" x:Name="KitTypeBox" Style="{StaticResource ReadOnlyBox}" />
                                     <TextBlock Grid.Row="4" Text="Firmware" VerticalAlignment="Center" />
                                     <TextBox Grid.Row="4" Grid.Column="1" x:Name="KitFirmwareBox" />
                                     <TextBlock Grid.Row="5" Text="Device comment" VerticalAlignment="Center" />
                                     <TextBox Grid.Row="5" Grid.Column="1" x:Name="KitCommentBox" />
                                 </Grid>
 
-                                <TextBlock Text="Fixed part (derived from the example device, read-only)" FontWeight="Bold" Margin="0,12,0,4" />
-                                <TextBox x:Name="FixedPartBox" IsReadOnly="True" FontFamily="Consolas" Background="#FFF7F7F7"
+                                <TextBlock Text="Fixed part (derived from the example device, read-only)" Style="{StaticResource SectionHeader}" />
+                                <TextBox x:Name="FixedPartBox" Style="{StaticResource CodeBox}"
                                          TextWrapping="NoWrap" HorizontalScrollBarVisibility="Auto" MaxHeight="180" VerticalScrollBarVisibility="Auto" />
 
-                                <TextBlock x:Name="AllowedHeader" Text="Allowed modules (modular kit): optional limits per module" FontWeight="Bold" Margin="0,12,0,4" />
+                                <TextBlock x:Name="AllowedHeader" Text="Allowed modules (modular kit): optional limits per module" Style="{StaticResource SectionHeader}" />
                                 <DataGrid x:Name="AllowedGrid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="True"
                                           HeadersVisibility="Column" MaxHeight="220">
                                     <DataGrid.Columns>
@@ -87,7 +87,7 @@
                                     </DataGrid.Columns>
                                 </DataGrid>
 
-                                <TextBlock Text="Tag templates ({DEVICE} = device name of each copy; offset in bits inside the range)" FontWeight="Bold" Margin="0,12,0,4" />
+                                <TextBlock Text="Tag templates ({DEVICE} = device name of each copy; offset in bits inside the range)" Style="{StaticResource SectionHeader}" />
                                 <DataGrid x:Name="TagsGrid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="True"
                                           HeadersVisibility="Column" MaxHeight="220">
                                     <DataGrid.Columns>
@@ -110,7 +110,7 @@
             <TabItem Header="Types">
                 <DockPanel Margin="6">
                     <!-- Edit one type -->
-                    <Border DockPanel.Dock="Bottom" Margin="0,8,0,0" Padding="8" BorderBrush="#FFDDDDDD" BorderThickness="1">
+                    <Border DockPanel.Dock="Bottom" Margin="0,10,0,0" Style="{StaticResource Card}">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="110" /><ColumnDefinition Width="*" />
@@ -138,7 +138,7 @@
                             <DockPanel Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="4">
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,2,0,2">
                                     <Button Content="New" Click="NewType_Click" />
-                                    <Button Content="Save type" Click="SaveType_Click" FontWeight="Bold" />
+                                    <Button Content="Save type" Click="SaveType_Click" Style="{StaticResource PrimaryButton}" />
                                     <Button Content="Delete type" Click="DeleteType_Click" Margin="0" />
                                 </StackPanel>
                                 <TextBox x:Name="TypeDescriptionBox" />
@@ -211,16 +211,16 @@
                     <Button Grid.Row="2" Grid.Column="2" Content="…" Margin="6,2,0,2" Click="BrowseKey_Click" />
 
                     <TextBlock Grid.Row="3" Text="Approved files" VerticalAlignment="Center" />
-                    <TextBlock Grid.Row="3" Grid.Column="1" x:Name="PublishFilesText" VerticalAlignment="Center" Foreground="#FF555555"
+                    <TextBlock Grid.Row="3" Grid.Column="1" x:Name="PublishFilesText" VerticalAlignment="Center" Style="{StaticResource SecondaryText}"
                                Text="(from the Files tab)" />
 
                     <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Margin="0,10">
-                        <Button Content="Publish signed version" Click="Publish_Click" FontWeight="Bold" />
+                        <Button Content="Publish signed version" Click="Publish_Click" Style="{StaticResource PrimaryButton}" />
                         <Button Content="Verify current version" Click="Verify_Click" />
                     </StackPanel>
 
-                    <TextBox Grid.Row="5" Grid.ColumnSpan="3" x:Name="PublishLog" IsReadOnly="True" FontFamily="Consolas"
-                             VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" Background="#FFF7F7F7" />
+                    <TextBox Grid.Row="5" Grid.ColumnSpan="3" x:Name="PublishLog" Style="{StaticResource CodeBox}"
+                             VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" />
                 </Grid>
             </TabItem>
         </TabControl>
