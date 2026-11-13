@@ -58,6 +58,9 @@ dotnet run -- <command> [arguments...]
 | `--kit-from-device` | (Administrador) Crea un kit a partir d'un dispositiu d'un projecte |
 | `--kit-list` | Mostra els kits d'una base de dades font o d'un catàleg aprovat |
 | `--assign-kits` | Enllaça els dispositius d'un `project.db` amb els seus kits aprovats |
+| `--paths` | Mostra les carpetes de dades TIAO (`Hardware`, `Catalog`, `Program`, `Exports`); amb `--create` les crea |
+| `--set-data-root` | Canvia l'arrel de dades TIAO (`--default` = `Documents\TIAO`) |
+| `--set-approved-catalog` | Desa la carpeta del catàleg aprovat a la configuració compartida |
 | `--add-kit` | Afegeix a un `project.db` una còpia d'un kit aprovat (adreces I/Q i tags automàtics) |
 
 > **Golden AML**: es pot obtenir amb `--export-cax-project` o automàticament des del projecte obert al menú
@@ -771,6 +774,33 @@ sense escriure cap fitxer.
 ```
 TiaOpennessApp --dump-blocks <projectPath> [deviceFilter]
 ```
+
+---
+
+## 23b. Carpetes de dades TIAO: `--paths`, `--set-data-root`, `--set-approved-catalog`
+
+Organització de dades de l'app unificada (ROADMAP secció R). L'arrel per defecte
+és `%USERPROFILE%\Documents\TIAO`:
+
+```
+TIAO\
+  Hardware\  <Projecte>.db
+  Catalog\   <Catàleg>.db (+ <Catàleg>.files\)
+  Program\   <Projecte>\ProgramBlocks.db
+             <Projecte>\blocks\...\<Bloc>.xml
+  Exports\   <Projecte>\*.csv
+```
+
+```
+TiaOpennessApp --paths [--create]
+TiaOpennessApp --set-data-root <carpeta>|--default
+TiaOpennessApp --set-approved-catalog <carpeta>|--default
+```
+
+L'arrel es resol en aquest ordre: variable d'entorn `TIAO_ROOT`, valor `DataRoot`
+de la configuració compartida (`--set-data-root`) i, si no n'hi ha, `Documents\TIAO`.
+La configuració compartida per la GUI i el motor és a `%AppData%\TIAO\settings.json`;
+la variable `TIAO_SETTINGS` permet fer servir un altre fitxer.
 
 ---
 

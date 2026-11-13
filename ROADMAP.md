@@ -474,8 +474,15 @@ TIAO\
 ### Phases (proposal)
 
 #### R0 - Data root + settings
-- [ ] `TiaoPaths` in Core: root (configurable), per-project paths for Hardware/Catalog/Program/Exports.
-- [ ] Shared settings file for GUI and engine.
+- [x] `TiaoPaths` in Core: root (env `TIAO_ROOT` → settings `DataRoot` → `Documents\TIAO`),
+      per-project paths (`HardwareDb`, `CatalogDb`/`CatalogFilesDir`, `ProgramBlocksDb`/`ProgramBlocksXmlDir`,
+      `ExportsProjectDir`), `ProjectNameFrom(.ap21 path)`, `SafeName`, `EnsureFolders`.
+- [x] `TiaoSettings`: shared `%AppData%\TIAO\settings.json` (`DataRoot`, `ApprovedCatalogRoot`,
+      `Remembered` values; env `TIAO_SETTINGS` overrides the file).
+- [x] CLI: `--paths [--create]`, `--set-data-root <dir>|--default`, `--set-approved-catalog <dir>|--default`.
+- Note: the old `AppPaths` (installed mode) already creates `Documents\TIAO\{imports,exports,catalog}`;
+  same folders as `Exports`/`Catalog` on Windows. Old defaults are retired in R1.
+- **Gate:** CLI tested with a temporary settings file (default / settings / env root, create, reset, usage error).
 
 #### R1 - Engine: hardware + catalog to .db, conversions
 - [ ] Extract hardware directly to `Hardware\<P>.db` (no intermediate CSV).

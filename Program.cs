@@ -245,6 +245,33 @@ namespace TiaOpennessApp
                 return;
             }
 
+            if (command == "--paths")
+            {
+                PrintTiaoPaths(create: args.Skip(1).Any(a => a.Equals("--create", StringComparison.OrdinalIgnoreCase)));
+                return;
+            }
+
+            if (command == "--set-data-root" || command == "--set-approved-catalog")
+            {
+                if (args.Length < 2)
+                {
+                    Console.WriteLine($"Usage: TiaOpennessApp {command} <folder>|--default");
+                    Environment.ExitCode = 2;
+                    return;
+                }
+                bool reset = args[1].Equals("--default", StringComparison.OrdinalIgnoreCase);
+                string? folder = reset ? null : Path.GetFullPath(args[1]);
+                TiaoSettings settings = TiaoSettings.Load();
+                if (command == "--set-data-root")
+                    settings.DataRoot = folder;
+                else
+                    settings.ApprovedCatalogRoot = folder;
+                settings.Save();
+                Console.WriteLine($"Saved: {TiaoSettings.FilePath}");
+                PrintTiaoPaths(create: false);
+                return;
+            }
+
             if (command == "--gen-catalog-from-export")
             {
                 if (args.Length < 2)
@@ -1244,7 +1271,8 @@ namespace TiaOpennessApp
                               "--export-blocks | --generate-blocks | --dump-blocks | --dump-hw-items | " +
                               "--export-cax-project | --import-db | --db-to-csv | --db-info | " +
                               "--catalog-keygen | --catalog-publish | --catalog-verify | --check-project-db | --generate-project-db | --create-project | " +
-                              "--catalog-source-init | --kit-from-device | --kit-list | --assign-kits | --add-kit");
+                              "--catalog-source-init | --kit-from-device | --kit-list | --assign-kits | --add-kit | " +
+                              "--paths | --set-data-root | --set-approved-catalog");
         }
 
         private static GenerationParseResult ReadCsvDocs(string docsDir, bool hardwareOptional = false)
@@ -1995,6 +2023,30 @@ namespace TiaOpennessApp
         // why the legacy scripts no longer satisfy the V21 firewall.
         private const string AllowListRoot =
             @"SOFTWARE\Siemens\Automation\Openness\AllowList";
+
+        /// <summary>Shows the TIAO data layout (ROADMAP R) and, with create, makes the folders.</summary>
+        private static void PrintTiaoPaths(bool create)
+        {
+            TiaoSettings settings = TiaoSettings.Load();
+            string root = TiaoPaths.ResolveRoot(settings);
+            if (create)
+                TiaoPaths.EnsureFolders();
+
+            string State(string path) => Directory.Exists(path) ? "" : "  (missing)";
+            Console.WriteLine($"Settings file:    {TiaoSettings.FilePath}{(File.Exists(TiaoSettings.FilePath) ? "" : "  (not created yet)")}");
+            Console.WriteLine($"Data root:        {root}  [{TiaoPaths.RootSource(settings)}]{State(root)}");
+            Console.WriteLine($"  Hardware        {TiaoPaths.HardwareDir}{State(TiaoPaths.HardwareDir)}");
+            Console.WriteLine($"  Catalog         {TiaoPaths.CatalogDir}{State(TiaoPaths.CatalogDir)}");
+            Console.WriteLine($"  Program         {TiaoPaths.ProgramDir}{State(TiaoPaths.ProgramDir)}");
+            Console.WriteLine($"  Exports         {TiaoPaths.ExportsDir}{State(TiaoPaths.ExportsDir)}");
+            Console.WriteLine($"Approved catalog: {(string.IsNullOrWhiteSpace(settings.ApprovedCatalogRoot) ? "(not set)" : settings.ApprovedCatalogRoot)}");
+            Console.WriteLine();
+            Console.WriteLine("Per project, e.g. <P> = AE82:");
+            Console.WriteLine($"  {TiaoPaths.HardwareDb("AE82")}");
+            Console.WriteLine($"  {TiaoPaths.ProgramBlocksDb("AE82")}");
+            Console.WriteLine($"  {TiaoPaths.ProgramBlocksXmlDir("AE82")}\\...\\<Block>.xml");
+            Console.WriteLine($"  {TiaoPaths.ExportsProjectDir("AE82")}\\*.csv");
+        }
 
         private static void CheckAllowlist()
         {
