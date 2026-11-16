@@ -565,7 +565,19 @@ TIAO\
       generated one in the package) now only shows the command summary.
 
 #### R4 - Packaging (was E4)
-- [ ] Installer: GUI + engine; .NET 10 Desktop Runtime prerequisite.
+- [x] Installer (user choices 2026-11-16: **self-contained** TIAO, install to **Program Files\TIAO Engineering**).
+      `publish.bat`: engine Release + `dotnet publish Tiao -r win-x64 --self-contained` →
+      `dist\TIAO_<date>\` (TIAO.exe + .NET 10 at the root, engine in `engine\` with the installed
+      appsettings, `fix_allowlist.bat` for `engine\`, README, CLI.md), ZIP and MSI. MSI: product
+      "TIAO Engineering", same UpgradeCode (replaces the old TiaOpennessApp MSI), 64-bit Program Files,
+      Start-menu shortcut to TIAO.exe, AllowList registered for `engine\TiaOpennessApp.exe`; only .NET
+      Framework 4.8 is required on the target. First package: MSI 58 MB, folder 158 MB.
+- [x] Engine: TIAO commands no longer create the old `imports\`/`exports\`/`catalog\` folders (only the
+      legacy commands do); missing files/folders end with `ERROR` + exit 1 instead of a crash
+      (e.g. `--catalog-verify` on a missing folder). Console csproj excludes `dist\` (the package's
+      .NET 10 facade `mscorlib.dll` broke the net48 build).
+- Tested: package built; packaged engine runs (`--paths`, `--program-info` with SQLite); packaged TIAO
+  starts and finds `engine\`. Pending: MSI install on a PC (admin) and the end-to-end gate.
 - **Gate:** end-to-end: TIA → .db → TIA for hardware and program; new project from kits → generated TIA project compiles.
 
 ### Open points

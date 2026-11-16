@@ -58,11 +58,24 @@ namespace TiaOpennessApp
         {
             try { Console.OutputEncoding = System.Text.Encoding.UTF8; } catch { }
 
-            AppPaths.EnsureUserData();
-
             if (args.Length > 0)
             {
-                RunCliMode(args);
+                try
+                {
+                    // TIAO commands use the TIAO data root; only the legacy document commands need
+                    // the old imports/exports/catalog folders, so they are created just for those.
+                    if (!TryRunTiaoCommand(args[0].ToLowerInvariant(), args))
+                    {
+                        AppPaths.EnsureUserData();
+                        RunCliMode(args);
+                    }
+                }
+                catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException)
+                {
+                    // Missing / unreadable files and folders: a clear message and exit code 1, not a crash.
+                    Console.WriteLine($"ERROR: {ex.Message}");
+                    Environment.ExitCode = 1;
+                }
                 return;
             }
 
@@ -91,9 +104,6 @@ namespace TiaOpennessApp
                 RemoveAllowlist();
                 return;
             }
-
-            if (TryRunTiaoCommand(command, args))
-                return;
 
             if (command == "--paths")
             {

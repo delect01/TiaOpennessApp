@@ -20,6 +20,11 @@
     <Compile Remove="Tiao\**" />
     <None Remove="Tiao\**" />
     <Page Remove="Tiao\**" />
+    <!-- Packages built by publish.bat: they hold the .NET 10 runtime of TIAO (incl. a facade
+         mscorlib.dll) that MSBuild would otherwise pick as a reference of this net48 project. -->
+    <Compile Remove="dist\**" />
+    <None Remove="dist\**" />
+    <Content Remove="dist\**" />
     <ProjectReference Include="Core\TiaOpenness.Core.csproj" />
   </ItemGroup>
 
