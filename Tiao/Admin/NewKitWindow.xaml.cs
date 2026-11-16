@@ -42,7 +42,22 @@ namespace Tiao.Admin
 
         private void LoadSource(string path)
         {
-            GenerationParseResult parsed = path.EndsWith(".db", StringComparison.OrdinalIgnoreCase)
+            bool isDb = path.EndsWith(".db", StringComparison.OrdinalIgnoreCase);
+            if (isDb)
+            {
+                try
+                {
+                    using (ProjectDatabase.Open(path)) { } // upgrade an older schema, as the editor does
+                }
+                catch (Exception ex)
+                {
+                    SqliteConnection.ClearAllPools();
+                    MessageBox.Show(this, ex.Message, "Cannot read the project", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+            }
+
+            GenerationParseResult parsed = isDb
                 ? new DbGenerationReader(path).Read()
                 : CsvGenerationReader.ForFolder(path).Read();
             SqliteConnection.ClearAllPools();

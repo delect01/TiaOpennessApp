@@ -101,8 +101,18 @@ namespace TiaOpennessApp.Services
                 throw new InvalidOperationException(
                     $"Project database schema v{version} is newer than this application (v{CurrentSchemaVersion}).");
 
+            // Never "upgrade" another kind of database (Catalog.db, ProgramBlocks.db...) into a project.
+            bool hasDevices = TableExists(connection, "devices");
+            bool hasTables = Convert.ToInt64(Scalar(connection, null,
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%';") ?? 0L,
+                CultureInfo.InvariantCulture) > 0;
+            if (!hasDevices && hasTables)
+                throw new InvalidDataException(
+                    $"'{connection.DataSource}' is not a project database (no 'devices' table). " +
+                    "Choose a hardware project database, e.g. TIAO\\<project>\\Hardware\\<project>.db.");
+
             // v1 databases were created before versioning existed: user_version = 0 but tables present.
-            if (version == 0 && TableExists(connection, "devices"))
+            if (version == 0 && hasDevices)
                 version = 1;
 
             if (version < 1)
