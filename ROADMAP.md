@@ -577,13 +577,17 @@ TIAO\
       (e.g. `--catalog-verify` on a missing folder). Console csproj excludes `dist\` (the package's
       .NET 10 facade `mscorlib.dll` broke the net48 build).
 - Tested: package built; packaged engine runs (`--paths`, `--program-info` with SQLite); packaged TIAO
-  starts and finds `engine\`. Pending: MSI install on a PC (admin) and the end-to-end gate.
-- **Gate:** end-to-end: TIA → .db → TIA for hardware and program; new project from kits → generated TIA project compiles.
+  starts and finds `engine\`. MSI installed and used by the user (2026-11-16).
+- [x] Microsoft.Data.Sqlite 10.0.15 (fixes NU1903 on e_sqlite3 2.1.6); `run_app.bat` removed; new
+      catalog key `0f8b44fc7a07ea3e` embedded (the old key's packages must be republished).
+- [x] **Gate:** end-to-end: TIA → .db → TIA for hardware and program; new project from kits → generated
+      TIA project compiles. Passed by user test 2026-11-16 ("tot funciona bé").
 
 ### Open points
-- How Admin mode is detected (private key present, admin list, Windows group…).
-- Final app name (working name TIAO).
-- Whether a hardware `.db` and its `ProgramBlocks.db` should be linked as one "project".
+- ~~How Admin mode is detected~~ → valid private catalog key configured (R3.3).
+- ~~Final app name~~ → TIAO Engineering (TIAO.exe).
+- Whether a hardware `.db` and its `ProgramBlocks.db` should be linked as one "project" (today both live
+  under `TIAO\<project>\`).
 
 ---
 
