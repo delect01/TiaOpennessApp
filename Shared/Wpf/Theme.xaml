@@ -1,4 +1,4 @@
-<!-- Shared Windows 11 look for the WPF apps (TiaCatalogAdmin, TiaTopologyEditor).
+<!-- Shared Windows 11 look of TIAO Engineering (Tiao\TIAO.csproj).
      Built on the .NET Fluent theme, which each App.xaml merges BEFORE this file:
      it follows the Windows light/dark setting and accent colour, so only use theme
      brushes here (no fixed colours). -->

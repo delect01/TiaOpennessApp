@@ -73,6 +73,19 @@ namespace TiaOpennessApp
                     CsvToHardware(positional[0], positional[1], Option("catalog"));
                     return true;
 
+                case "--project-info":
+                case "--network-tree":
+                    if (positional.Length < 1)
+                        return Usage(command + " <project.ap21>");
+                    ShowOpenedProject(positional[0], command == "--network-tree");
+                    return true;
+
+                case "--new-tia-project":
+                    if (positional.Length < 2)
+                        return Usage("--new-tia-project <targetDirectory> <projectName>");
+                    NewTiaProject(positional[0], positional[1]);
+                    return true;
+
                 case "--migrate-layout":
                     MigrateLayout(Flag("dry-run"));
                     return true;
@@ -111,6 +124,34 @@ namespace TiaOpennessApp
                 default:
                     return false;
             }
+        }
+
+        /// <summary>Shown when the exe runs without arguments (the console menu was replaced by TIAO.exe).</summary>
+        private static void PrintCliHelp()
+        {
+            Console.WriteLine("TiaOpennessApp - TIA Portal Openness V21 engine and command line of TIAO Engineering.");
+            Console.WriteLine("The user interface is TIAO.exe. Every command is described in CLI.md.");
+            Console.WriteLine();
+            Console.WriteLine("Data (TIAO data root):");
+            Console.WriteLine("  --paths [--create]                 --set-data-root <dir>|--default");
+            Console.WriteLine("  --set-approved-catalog <dir>       --migrate-layout [--dry-run]");
+            Console.WriteLine("Hardware:");
+            Console.WriteLine("  --extract-hardware <project.ap21> [--name=<P>] [--catalog=<db|csv>] [--no-golden]");
+            Console.WriteLine("  --generate-hardware <P|db> <targetDir> [name] [--golden=<aml>|--no-golden]");
+            Console.WriteLine("  --hardware-to-csv <P|db> [dir]     --csv-to-hardware <dir> <P|db>");
+            Console.WriteLine("Program:");
+            Console.WriteLine("  --extract-program <project.ap21> [--name=<P>] [--device=<PLC>]");
+            Console.WriteLine("  --generate-program <P> <template.ap21> <targetDir> [name] [--override] [--no-compile] [--force]");
+            Console.WriteLine("  --program-info <P>   --program-to-csv <P> [dir]   --csv-to-program <dir> <P>");
+            Console.WriteLine("Catalog:");
+            Console.WriteLine("  --extract-catalog <project.ap21> [<C>|db]   --catalog-publish   --catalog-verify   --kit-list ...");
+            Console.WriteLine("Projects in TIA:");
+            Console.WriteLine("  --project-info <project.ap21>      --network-tree <project.ap21>");
+            Console.WriteLine("  --new-tia-project <dir> <name>     --generate-project-db <db> <approvedCatalog> <dir> <name> [aml]");
+            Console.WriteLine("Openness access:");
+            Console.WriteLine("  --check-allowlist   --fix-allowlist   --remove-allowlist");
+            Console.WriteLine();
+            Console.WriteLine("Exit codes of the TIAO commands: 0 ok, 1 failed, 2 wrong usage.");
         }
 
         private static bool Usage(string text)
@@ -321,6 +362,39 @@ namespace TiaOpennessApp
                 Console.WriteLine($"  ERROR: {error}");
             Console.WriteLine(result.Success ? "Hardware database written." : "Hardware database NOT written (the existing one is unchanged).");
             Environment.ExitCode = result.Success ? 0 : 1;
+        }
+
+        // ------------------------------------------------------------------ project info (was the console menu)
+
+        private static void ShowOpenedProject(string projectPath, bool networkTree)
+        {
+            using var connection = new TiaConnection();
+            connection.ConnectHeadless();
+            connection.OpenProject(projectPath);
+            if (networkTree)
+            {
+                Console.WriteLine("═══ NETWORK DEVICES TREE ═══\n");
+                new DevicesAndNetworksService(connection).PrintNetworkTree();
+            }
+            else
+            {
+                Console.WriteLine("═══ PROJECT INFO ═══");
+                new ProjectService(connection).PrintProjectInfo();
+            }
+            Environment.ExitCode = 0;
+        }
+
+        private static void NewTiaProject(string targetDirectory, string projectName)
+        {
+            using var connection = new TiaConnection();
+            connection.ConnectHeadless();
+            Console.WriteLine("Creating the TIA project (ProjectComposition.Create)...");
+            var created = new ProjectCreationService(connection).CreateNewProject(targetDirectory, projectName);
+            Console.WriteLine($"Created project: {created.Path.FullName}");
+            Console.WriteLine($"  Name:       {created.Name}");
+            Console.WriteLine($"  Version:    {created.Version}");
+            created.Close();
+            Environment.ExitCode = 0;
         }
 
         // ------------------------------------------------------------------ layout migration

@@ -2,10 +2,9 @@
 
 Document de referència de totes les comandes CLI de `TiaOpennessApp`.
 
-L'executable accepta arguments a la línia d'ordres. Quan es crida **sense**
-arguments, s'executa el **mode de menú interactiu**. Quan es crida **amb** un
-argument, s'interpreta el primer argument com a comandament (`RunCliMode`,
-`Program.cs:127`).
+L'executable és el motor de TIAO Engineering (`TIAO.exe`) i accepta arguments a la
+línia d'ordres: el primer argument és el comandament. Sense arguments mostra un resum
+de les comandes (el menú interactiu de consola s'ha retirat; el substitueix TIAO).
 
 ## Invocació bàsica
 
@@ -73,9 +72,11 @@ dotnet run -- <command> [arguments...]
 | `--program-to-csv` | Converteix `<P>\Program\` a `<P>\Csv\` (`Blocks.csv` + XML) |
 | `--csv-to-program` | Converteix una carpeta `Blocks.csv` + XML a `<P>\Program\` |
 | `--add-kit` | Afegeix a un `project.db` una còpia d'un kit aprovat (adreces I/Q i tags automàtics) |
+| `--project-info` | Mostra les dades d'un projecte TIA (nom, versió, ruta, dispositius) |
+| `--network-tree` | Mostra l'arbre de dispositius i interfícies de xarxa d'un projecte TIA |
+| `--new-tia-project` | Crea un projecte TIA buit (`<directori>\<nom>`) |
 
-> **Golden AML**: es pot obtenir amb `--export-cax-project` o automàticament des del projecte obert al menú
-> interactiu (vegeu §8.1). El camí manual es persisteix a `Import:GoldenAmlPath`.
+> **Golden AML**: es pot obtenir amb `--export-cax-project`, o el desa `--extract-hardware` a `<P>\Hardware\<P>.aml`.
 
 ---
 
@@ -220,21 +221,6 @@ TiaOpennessApp --generate-project <docsDir> [catalogCsv] [targetDirectory] [proj
 `TiaPortal:NewProjectPath`/`NewProjectName` han d'estar configurats a `appsettings.json`.
 
 **Nota**: connecta a TIA Portal en mode headless.
-
-### 8.1 Golden AML al menú interactiu
-
-L'opció **3. Generate project from documents** del menú resolt el golden AML
-automàticament:
-
-1. Si hi ha un projecte obert a la connexió (p. ex. l'has obert pel menú 1),
-   se'n **exporta** un golden a `%TEMP%\golden_menu_<projectName>_<time>.aml`
-   i s'usa per importar els dispositius GSD.
-2. Si no hi ha cap projecte obert, es pregunta:
-   `Golden AML path (buit = sense importar GSD)`. El valor teclejat es recorda a
-   `appsettings.json` (`Import:GoldenAmlPath`) i es reutilitza com a valor per
-   defecte a les següents execucions.
-3. Sense golden, els dispositius GSD es generarien amb `CreateWithItem` (error
-   de llicència `gsdml`); el pipeline ho avisa i continua.
 
 ---
 
@@ -464,8 +450,7 @@ d'E/S o d'esquema provoquen rollback (`Success=false`).
 `vw_io_mapping` (tags units al rang d'adreces del submòdul, filtrat per I/Q).
 
 **Sortida**: nombre de files per taula, avisos de files descartades i, si n'hi
-ha, errors. El mateix import també és accessible al menú interactiu amb l'opció
-**4. Import CSVs to SQLite database**.
+ha, errors.
 
 ---
 
@@ -486,9 +471,7 @@ TiaOpennessApp --db-to-csv [dbPath] [outDocsDir] [catalogCsv]
 | `[outDocsDir]` | Directori dels 6 CSV. Per defecte: `Export:DocsPath` (`exports`) |
 | `[catalogCsv]` | Catàleg de sortida. Per defecte: `Export:CatalogPath` (`catalog\Catalog.csv`) |
 
-**Sortida**: nombre de files per fitxer i, si n'hi ha, errors. El mateix export
-també és accessible al menú interactiu amb l'opció **5. Export SQLite database to
-CSVs**.
+**Sortida**: nombre de files per fitxer i, si n'hi ha, errors.
 
 Amb l'esquema v2 també s'escriu `Blocks.csv` (la llista de blocs de programa), si
 la base de dades en té.
@@ -629,7 +612,7 @@ primera lliure de l'IO system. Els blocs de programa encara no formen part dels 
 **Fitxers aprovats** (plantilles TIA, biblioteca de blocs, altres documents): es guarden a
 la carpeta `<font>.files\templates`, `\blocks` i `\other`, al costat de la base de dades font
 (p. ex. `catalog-source.files\` per a `catalog-source.db`). Es gestionen a la pestanya *Files*
-de TiaCatalogAdmin. `--catalog-publish <font>.db …` els copia i els signa a cada versió.
+de la pàgina *Catalog* de TIAO. `--catalog-publish <font>.db …` els copia i els signa a cada versió.
 
 **Comprovació d'aprovació amb kits:** si el catàleg té kits, cada dispositiu ha d'estar
 enllaçat a un kit aprovat (columna `KitId` de `Devices.csv` / `devices.kit_id`) i coincidir-hi
@@ -848,7 +831,7 @@ TiaOpennessApp --csv-to-hardware <directoriCsv> <P|hardware.db> [--catalog=<Cata
   aprovat: és la funció d'administrador (per als usuaris hi ha `--generate-project-db`).
 - **`--extract-catalog`**: afegeix a `Catalog\<C>.db` (per defecte `Catalog\Catalog.db`)
   els tipus del projecte que encara no hi són. No modifica tipus existents ni kits.
-  És la mateixa base de dades font que fa servir TiaCatalogAdmin.
+  És la mateixa base de dades font que fa servir la pàgina *Catalog* de TIAO.
 - **`--hardware-to-csv`**: escriu els CSV (`Devices`, `Modules`, `Subnets`, `Interfaces`,
   `ModuleAddresses`, `IoTags`, `Blocks` si n'hi ha, i `Catalog.csv`) a `<P>\Csv\`.
 - **`--csv-to-hardware`**: el procés invers. La base de dades nova només substitueix
@@ -917,8 +900,7 @@ de `<docsDir>` els fitxers amb noms fixos:
 - `ModuleAddresses.csv` (opcional)
 - `Blocks.csv` (opcional; només el fan servir `--generate-blocks` i la validació)
 
-El directori de documents per defecte en mode de menú és el valor de
-`Import:DocsPath` (`imports`).
+El directori de documents per defecte és el valor de `Import:DocsPath` (`imports`).
 
 ## Exemples
 

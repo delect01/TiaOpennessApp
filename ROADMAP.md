@@ -555,7 +555,14 @@ TIAO\
         shown when the engine runs.
       - Tested on a copy of the data: Admin mode with the real key, editor opens TEST_TIAO with catalog
         v1.0.2, Link kits: 14 linked / 2 without kit (MC121, MC122); User mode hides the admin pages.
-- [ ] **R3.4** Remove the old apps and the console text menu.
+- [x] **R3.4** Removed (user choice 2026-11-16): `Editor\` (TiaTopologyEditor), `CatalogAdmin\` (TiaCatalogAdmin),
+      the user's `Catalog.bat` / `Topology.bat`, and the console text menu with its menu-only helpers.
+      New CLI for the menu functions that had none: `--project-info`, `--network-tree`, `--new-tia-project`;
+      without arguments the engine prints a command summary. README rewritten for TIAO; CLI.md, build.bat
+      and the console csproj updated. **Kept** (user choice): the old `AppPaths` defaults
+      (`imports\`, `exports\`, `catalog\`) used by the legacy document commands.
+      For R4: `publish.bat` / installer still package only the engine, and `run_app.bat` (and the
+      generated one in the package) now only shows the command summary.
 
 #### R4 - Packaging (was E4)
 - [ ] Installer: GUI + engine; .NET 10 Desktop Runtime prerequisite.

@@ -18,7 +18,7 @@
     <ProjectReference Include="..\Core\TiaOpenness.Core.csproj" />
   </ItemGroup>
 
-  <!-- Shared Windows 11 (Fluent) look, also used by TiaCatalogAdmin and TiaTopologyEditor. -->
+  <!-- Shared Windows 11 (Fluent) look (Shared\Wpf). -->
   <ItemGroup>
     <Page Include="..\Shared\Wpf\Theme.xaml" Link="Theme.xaml" />
     <Compile Include="..\Shared\Wpf\ThemeBrushes.cs" Link="ThemeBrushes.cs" />
