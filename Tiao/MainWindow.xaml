@@ -16,42 +16,52 @@
         </Border>
 
         <Border DockPanel.Dock="Bottom" Style="{StaticResource StatusBar}">
-            <TextBlock x:Name="StatusText" TextWrapping="Wrap" />
+            <DockPanel>
+                <Button DockPanel.Dock="Right" x:Name="ShowLogButton" Content="Show log" Click="ShowLog_Click"
+                        Visibility="Collapsed" Margin="6,0,0,0" Padding="8,2" />
+                <TextBlock x:Name="StatusText" TextWrapping="Wrap" VerticalAlignment="Center" />
+            </DockPanel>
         </Border>
 
         <!-- Navigation -->
         <Border DockPanel.Dock="Left" Width="190" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,1,0">
             <ListBox x:Name="NavList" BorderThickness="0" Padding="4,8" SelectionChanged="NavList_SelectionChanged">
                 <ListBoxItem Tag="projects" Content="Projects" />
+                <ListBoxItem Tag="editor" Content="Editor" />
                 <ListBoxItem Tag="hardware" Content="Hardware" />
                 <ListBoxItem Tag="program" Content="Program" />
                 <ListBoxItem Tag="catalog" Content="Catalog" />
+                <ListBoxItem Tag="catalogtypes" Content="Types from TIA" />
                 <ListBoxItem Tag="conversions" Content="CSV conversions" />
+                <ListBoxItem Tag="settings" Content="Settings" />
             </ListBox>
         </Border>
 
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="*" MinHeight="200" />
-                <RowDefinition Height="6" />
-                <RowDefinition Height="200" MinHeight="80" />
+                <RowDefinition x:Name="SplitterRow" Height="6" />
+                <RowDefinition x:Name="LogRow" Height="200" MinHeight="80" />
             </Grid.RowDefinitions>
 
-            <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" Padding="16,12">
+            <!-- Form pages scroll; full pages (editor, catalog admin) manage their own layout -->
+            <ScrollViewer Grid.Row="0" x:Name="PageScroller" VerticalScrollBarVisibility="Auto" Padding="16,12">
                 <ContentControl x:Name="PageHost" />
             </ScrollViewer>
+            <ContentControl Grid.Row="0" x:Name="FullPageHost" Visibility="Collapsed" />
 
-            <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" ResizeDirection="Rows" />
+            <GridSplitter Grid.Row="1" x:Name="LogSplitter" HorizontalAlignment="Stretch" ResizeDirection="Rows" />
 
             <!-- Engine log -->
-            <DockPanel Grid.Row="2" Margin="8,0,8,8">
+            <DockPanel Grid.Row="2" x:Name="LogPanel" Margin="8,0,8,8">
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button x:Name="CancelButton" Content="Stop" Click="Cancel_Click" IsEnabled="False"
                                 ToolTip="Stops the engine and the TIA Portal instance it started" />
                         <Button Content="Copy" Click="CopyLog_Click" />
                         <Button Content="Save…" Click="SaveLog_Click" />
-                        <Button Content="Clear" Click="ClearLog_Click" Margin="0" />
+                        <Button Content="Clear" Click="ClearLog_Click" />
+                        <Button Content="Hide" Click="HideLog_Click" Margin="0" />
                     </StackPanel>
                     <TextBlock x:Name="LogHeader" Text="Log" FontWeight="SemiBold" VerticalAlignment="Center" />
                 </DockPanel>

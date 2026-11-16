@@ -39,7 +39,19 @@ namespace TiaOpennessApp.Services
                 throw new IOException($"Project folder is not empty: {folder}");
             Directory.CreateDirectory(folder);
 
-            string db = Path.Combine(folder, ProjectFolderService.DatabaseFileName);
+            return CreateEmptyDatabase(Path.Combine(folder, ProjectFolderService.DatabaseFileName), catalog);
+        }
+
+        /// <summary>
+        /// Creates an empty project database at <paramref name="dbPath"/> (e.g. the TIAO
+        /// &lt;P&gt;\Hardware\&lt;P&gt;.db) tied to the given catalog version. Refuses an existing file.
+        /// </summary>
+        public static string CreateEmptyDatabase(string dbPath, ApprovedCatalog catalog)
+        {
+            string db = Path.GetFullPath(dbPath);
+            if (File.Exists(db))
+                throw new IOException($"The project database already exists: {db}");
+            Directory.CreateDirectory(Path.GetDirectoryName(db)!);
             using (SqliteConnection connection = ProjectDatabase.Open(db, create: true))
             {
                 ProjectDatabase.SetInfo(connection, null, ProjectDatabase.InfoKeys.CreatedUtc, DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture));
@@ -48,6 +60,26 @@ namespace TiaOpennessApp.Services
             }
             SqliteConnection.ClearAllPools();
             return db;
+        }
+
+        /// <summary>
+        /// For a project that did not start from kits (e.g. extracted from TIA): links each device to
+        /// the approved kit it is a copy of, then checks the project against the catalog and, when it
+        /// is approved, records the catalog version in the project.
+        /// </summary>
+        public static (KitAssignmentResult Kits, ApprovalReport Approval) LinkKitsAndApprove(string projectDb, ApprovedCatalog catalog)
+        {
+            KitAssignmentResult kits = KitMatcher.AssignKits(projectDb, catalog.Kits);
+            var reader = new DbGenerationReader(projectDb);
+            GenerationParseResult doc = reader.Read();
+            ApprovalReport approval = ApprovalService.Check(doc.Document, reader.ProjectCatalog, catalog, null);
+            if (approval.IsApproved)
+            {
+                using (SqliteConnection db = ProjectDatabase.Open(projectDb))
+                    ProjectDatabase.SetInfo(db, null, ProjectDatabase.InfoKeys.CatalogVersion, catalog.Version);
+                SqliteConnection.ClearAllPools();
+            }
+            return (kits, approval);
         }
 
         /// <summary>Changes the free fields of a device (comment, IP and PROFINET name per interface).</summary>

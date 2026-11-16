@@ -539,7 +539,22 @@ TIAO\
       source tree `bin\<cfg>\net48`) with the CLI commands of R0–R3.1; exit code 0/1/2 shown as OK / errors /
       wrong parameters. Pages remember their fields in the shared settings. Tested: all pages render;
       `--program-info` and `--hardware-to-csv` run from the GUI. Pending: user run of the TIA functions.
-- [ ] **R3.3** Move `TiaCatalogAdmin` and `TiaTopologyEditor` screens into it; Admin mode.
+- [x] **R3.3** Editor and catalog admin inside TIAO; Admin mode.
+      - Admin mode (Core `TiaoAdmin`): settings `PrivateKeyPath` → file with a private part whose key id is the
+        embedded public key. User mode shows Projects, Editor, Settings; Admin adds Hardware, Program,
+        Catalog, Types from TIA, CSV conversions. Header shows the mode.
+      - `Tiao\Editor\EditorView` (was TiaTopologyEditor): edits `<P>\Hardware\<P>.db` of the header project;
+        New project (in the data root, `ProjectEditService.CreateEmptyDatabase`), Link kits / approve
+        (`LinkKitsAndApprove`: kit assignment + approval + catalog version), Generate in TIA (engine
+        `--generate-project-db` with the approved catalog and `<P>.aml`). Dialogs copied to `Tiao\Editor`.
+      - `Tiao\Admin\CatalogAdminView` (was TiaCatalogAdmin): kits, types, files, publish; default source
+        `Catalog\Catalog.db`; `AdminSettings` backed by the shared settings (share root = approved catalog,
+        private key = Admin key).
+      - Settings page (approved catalog, private key + mode, engine); one-time import of the old
+        `%AppData%\TiaTopologyEditor` / `TiaCatalogAdmin` settings; log panel hidden on full pages,
+        shown when the engine runs.
+      - Tested on a copy of the data: Admin mode with the real key, editor opens TEST_TIAO with catalog
+        v1.0.2, Link kits: 14 linked / 2 without kit (MC121, MC122); User mode hides the admin pages.
 - [ ] **R3.4** Remove the old apps and the console text menu.
 
 #### R4 - Packaging (was E4)

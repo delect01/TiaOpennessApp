@@ -25,6 +25,8 @@ namespace Tiao
         public MainWindow()
         {
             Settings = TiaoSettings.Load(); // before InitializeComponent: its events may already use it
+            if (LegacySettings.ImportOnce(Settings))
+                SaveSettings();
             InitializeComponent();
 
             // Engine output arrives on background threads: queue it and flush it to the log a few times a second.
@@ -33,8 +35,10 @@ namespace Tiao
 
             RefreshProjects();
             SelectProject(Settings.GetRemembered(LastProjectKey));
+            ApplyMode();
             string? lastPage = Settings.GetRemembered(LastPageKey);
-            NavList.SelectedItem = NavList.Items.Cast<ListBoxItem>().FirstOrDefault(i => (string)i.Tag == lastPage) ?? NavList.Items[0];
+            NavList.SelectedItem = NavList.Items.Cast<ListBoxItem>()
+                .FirstOrDefault(i => (string)i.Tag == lastPage && i.Visibility == Visibility.Visible) ?? NavList.Items[0];
 
             string? engine = EngineRunner.Locate(Settings);
             SetStatus(engine == null
@@ -107,6 +111,33 @@ namespace Tiao
                 (page as IProjectAware)?.OnProjectChanged(CurrentProject);
         }
 
+        // ------------------------------------------------------------------ mode (ROADMAP R3: Admin = valid private catalog key)
+
+        /// <summary>Pages only administrators see.</summary>
+        private static readonly HashSet<string> AdminPages = new HashSet<string>
+        {
+            "hardware", "program", "catalog", "catalogtypes", "conversions",
+        };
+
+        /// <summary>Pages that fill the whole area (no outer scroll bar).</summary>
+        private static readonly HashSet<string> FullPages = new HashSet<string> { "editor", "catalog" };
+
+        public bool IsAdmin { get; private set; }
+
+        /// <summary>Re-reads the Admin mode and shows / hides the administrator pages.</summary>
+        public void ApplyMode()
+        {
+            AdminCheck mode = TiaoAdmin.Check(Settings);
+            IsAdmin = mode.IsAdmin;
+            ModeText.Text = mode.IsAdmin ? "Administrator" : "User";
+            ModeText.ToolTip = mode.Description;
+            ThemeBrushes.Set(ModeText, mode.IsAdmin ? ThemeBrushes.SuccessKey : ThemeBrushes.NormalKey);
+            foreach (ListBoxItem item in NavList.Items)
+                item.Visibility = AdminPages.Contains((string)item.Tag) && !IsAdmin ? Visibility.Collapsed : Visibility.Visible;
+            if (NavList.SelectedItem is ListBoxItem selected && selected.Visibility != Visibility.Visible)
+                NavList.SelectedIndex = 0;
+        }
+
         // ------------------------------------------------------------------ navigation
 
         private void NavList_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -118,17 +149,58 @@ namespace Tiao
             {
                 page = key switch
                 {
+                    "editor" => new Editor.EditorView(this),
                     "hardware" => new HardwarePage(this),
                     "program" => new ProgramPage(this),
-                    "catalog" => new CatalogPage(this),
+                    "catalog" => new Admin.CatalogAdminView(this),
+                    "catalogtypes" => new CatalogPage(this),
                     "conversions" => new ConversionsPage(this),
+                    "settings" => new SettingsPage(this),
                     _ => new ProjectsPage(this),
                 };
                 _pages[key] = page;
                 (page as IProjectAware)?.OnProjectChanged(CurrentProject);
             }
-            PageHost.Content = page;
+
+            bool full = FullPages.Contains(key);
+            PageHost.Content = full ? null : page;
+            FullPageHost.Content = full ? page : null;
+            PageScroller.Visibility = full ? Visibility.Collapsed : Visibility.Visible;
+            FullPageHost.Visibility = full ? Visibility.Visible : Visibility.Collapsed;
+            // Full pages need the room: the log comes back when the engine runs (or with "Show log").
+            ShowLog(!full && !_logHiddenByUser || _engine.IsRunning);
             Settings.Remember(LastPageKey, key);
+        }
+
+        // ------------------------------------------------------------------ log panel
+
+        private bool _logHiddenByUser;
+        private GridLength _logHeight = new GridLength(200);
+
+        private void ShowLog(bool show)
+        {
+            bool visible = LogPanel.Visibility == Visibility.Visible;
+            if (show == visible)
+                return;
+            if (!show)
+                _logHeight = LogRow.Height;
+            LogPanel.Visibility = LogSplitter.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            LogRow.MinHeight = show ? 80 : 0;
+            LogRow.Height = show ? _logHeight : new GridLength(0);
+            SplitterRow.Height = new GridLength(show ? 6 : 0);
+            ShowLogButton.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        private void HideLog_Click(object sender, RoutedEventArgs e)
+        {
+            _logHiddenByUser = true;
+            ShowLog(false);
+        }
+
+        private void ShowLog_Click(object sender, RoutedEventArgs e)
+        {
+            _logHiddenByUser = false;
+            ShowLog(true);
         }
 
         // ------------------------------------------------------------------ engine
@@ -149,6 +221,7 @@ namespace Tiao
             }
 
             SetBusy(true, title);
+            ShowLog(true);
             AppendLog($"── {DateTime.Now:HH:mm:ss}  {title}");
             AppendLog("   " + EngineRunner.Describe(args));
             DateTime started = DateTime.Now;

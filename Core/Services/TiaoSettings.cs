@@ -19,6 +19,12 @@ namespace TiaOpennessApp.Services
         /// <summary>Approved catalog root on the network share (folder holding current.txt).</summary>
         public string? ApprovedCatalogRoot { get; set; }
 
+        /// <summary>
+        /// Private catalog key (administrators only). A valid one turns on the Admin mode of
+        /// TIAO Engineering (see <see cref="TiaoAdmin"/>) and is used to publish the catalog.
+        /// </summary>
+        public string? PrivateKeyPath { get; set; }
+
         /// <summary>Last values typed by the user (paths, project names...), by key, e.g. "Hardware:LastProject".</summary>
         public Dictionary<string, string> Remembered { get; set; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
