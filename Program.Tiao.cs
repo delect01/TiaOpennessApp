@@ -121,6 +121,12 @@ namespace TiaOpennessApp
                     CsvToProgram(positional[0], positional[1]);
                     return true;
 
+                case "--block-deps":
+                    if (positional.Length < 2)
+                        return Usage("--block-deps <P|ProgramBlocks.db> <block>[,<block>...] [--device=<PLC>] [--with-db=<DB>[,<DB>...]] [--tree]");
+                    BlockDeps(positional[0], SplitList(positional[1]), Option("device"), SplitList(Option("with-db")), Flag("tree"));
+                    return true;
+
                 default:
                     return false;
             }
@@ -143,6 +149,7 @@ namespace TiaOpennessApp
             Console.WriteLine("  --extract-program <project.ap21> [--name=<P>] [--device=<PLC>]");
             Console.WriteLine("  --generate-program <P> <template.ap21> <targetDir> [name] [--override] [--no-compile] [--force]");
             Console.WriteLine("  --program-info <P>   --program-to-csv <P> [dir]   --csv-to-program <dir> <P>");
+            Console.WriteLine("  --block-deps <P> <block>[,<block>...] [--device=<PLC>] [--with-db=<DB>,...] [--tree]");
             Console.WriteLine("Catalog:");
             Console.WriteLine("  --extract-catalog <project.ap21> [<C>|db]   --catalog-publish   --catalog-verify   --kit-list ...");
             Console.WriteLine("Projects in TIA:");
@@ -503,6 +510,94 @@ namespace TiaOpennessApp
                 Console.WriteLine($"  CHANGED {changed}");
             Console.WriteLine(check.IsClean ? "XML files: all present and unchanged." : $"XML files: {check.Missing.Count} missing, {check.Changed.Count} changed.");
             Environment.ExitCode = check.IsClean ? 0 : 1;
+        }
+
+        private static List<string> SplitList(string? value) =>
+            (value ?? string.Empty).Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(s => s.Trim()).Where(s => s.Length > 0).ToList();
+
+        /// <summary>Dependencies of a set of root blocks: the block package they would form (ROADMAP B1).</summary>
+        private static void BlockDeps(string projectOrPath, List<string> roots, string? device, List<string> withDbs, bool tree)
+        {
+            if (!TryReadProgram(projectOrPath, out ProgramDbContent content))
+                return;
+            List<string> devices = BlockDependencyService.Devices(content);
+            string? plc = device ?? (devices.Count == 1 ? devices[0] : null);
+            if (plc == null || !devices.Contains(plc, StringComparer.OrdinalIgnoreCase))
+            {
+                Console.WriteLine($"ERROR: choose the PLC with --device=<PLC> ({string.Join(", ", devices)}).");
+                Environment.ExitCode = 2;
+                return;
+            }
+
+            ProgramGraph graph = BlockDependencyService.Load(content, plc);
+            BlockClosure closure = BlockDependencyService.Closure(graph, roots, withDbs);
+            Console.WriteLine($"Program: {content.ProgramDir}   PLC {graph.Device}");
+            Console.WriteLine($"Roots:   {string.Join(", ", closure.Roots.Select(r => r.Label))}");
+
+            if (tree)
+            {
+                Console.WriteLine();
+                Console.WriteLine("Dependency tree:");
+                foreach (ProgramElement root in closure.Roots)
+                    PrintTree(root, "  ", new HashSet<ProgramElement>());
+            }
+
+            Console.WriteLine();
+            Console.WriteLine($"Package members ({closure.Members.Count}):");
+            foreach (ProgramElement m in closure.Members)
+                Console.WriteLine($"  {(closure.Roots.Contains(m) ? "ROOT" : "    ")} {m.Label,-45} {m.Spec.GroupPath}");
+
+            Console.WriteLine();
+            Console.WriteLine($"Global DBs used, not included ({closure.GlobalDbs.Count}){(closure.GlobalDbs.Count > 0 ? ": add with --with-db=<DB> or keep as requirement" : "")}:");
+            foreach (ProgramElement db in closure.GlobalDbs)
+                Console.WriteLine($"  {db.Label}");
+            Console.WriteLine($"Instance DBs used ({closure.InstanceDbs.Count}): created by each project, not in the package");
+            foreach (ProgramElement db in closure.InstanceDbs)
+            {
+                string? fb = db.References.FirstOrDefault(r => r.Kind == ReferenceKind.InstanceOf)?.Name;
+                Console.WriteLine($"  {db.Name}{(fb == null ? "" : "  (instance of " + fb + ")")}");
+            }
+            Console.WriteLine($"PLC tags used ({closure.Tags.Count}):");
+            foreach (IGrouping<string, KeyValuePair<string, string>> table in closure.Tags.GroupBy(t => t.Value))
+                Console.WriteLine($"  {table.Key}: {string.Join(", ", table.Select(t => t.Key))}");
+            if (closure.Constants.Count > 0)
+            {
+                Console.WriteLine($"User constants used ({closure.Constants.Count}):");
+                foreach (IGrouping<string, KeyValuePair<string, string>> table in closure.Constants.GroupBy(t => t.Value))
+                    Console.WriteLine($"  {table.Key}: {string.Join(", ", table.Select(t => t.Key))}");
+            }
+            if (closure.SystemConstants.Count > 0)
+                Console.WriteLine($"System constants (from the hardware) ({closure.SystemConstants.Count}): {string.Join(", ", closure.SystemConstants)}");
+            if (closure.SystemInstanceDbs.Count > 0)
+            {
+                Console.WriteLine($"Instance DBs of system instructions ({closure.SystemInstanceDbs.Count}): created by TIA, not in the package");
+                Console.WriteLine("  " + string.Join(", ", closure.SystemInstanceDbs.Select(p => $"{p.Key} ({p.Value})")));
+            }
+            foreach ((ProgramElement user, string name) in closure.Missing)
+                Console.WriteLine($"  WARN {user.Name} uses '{name}', not found in the program");
+            foreach (string file in graph.Unreadable)
+                Console.WriteLine($"  WARN unreadable XML: {file}");
+            Environment.ExitCode = 0;
+        }
+
+        private static void PrintTree(ProgramElement element, string indent, HashSet<ProgramElement> path)
+        {
+            Console.WriteLine(indent + element.Label);
+            if (!path.Add(element))
+                return;
+            foreach (ElementReference r in element.References.Where(r => r.Target != null && r.Kind != ReferenceKind.GlobalDb))
+            {
+                if (path.Contains(r.Target!))
+                    Console.WriteLine($"{indent}  {r.Target!.Label}  (recursive)");
+                else if (r.Kind == ReferenceKind.InstanceDb)
+                    Console.WriteLine($"{indent}  {r.Target!.Label}  (instance DB: requirement)");
+                else
+                    PrintTree(r.Target!, indent + "  ", path);
+            }
+            foreach (ElementReference r in element.References.Where(r => r.Kind == ReferenceKind.GlobalDb))
+                Console.WriteLine($"{indent}  {r.Target!.Label}  (global DB)");
+            path.Remove(element);
         }
 
         private static void ProgramToCsv(string projectOrPath, string? outputDir)

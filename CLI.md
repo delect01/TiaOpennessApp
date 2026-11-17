@@ -71,6 +71,7 @@ dotnet run -- <command> [arguments...]
 | `--program-info` | Mostra l'estructura de `ProgramBlocks.db` i comprova els XML |
 | `--program-to-csv` | Converteix `<P>\Program\` a `<P>\Csv\` (`Blocks.csv` + XML) |
 | `--csv-to-program` | Converteix una carpeta `Blocks.csv` + XML a `<P>\Program\` |
+| `--block-deps` | Dependències d'un o més blocs (el paquet de blocs que formarien), sense TIA |
 | `--add-kit` | Afegeix a un `project.db` una còpia d'un kit aprovat (adreces I/Q i tags automàtics) |
 | `--project-info` | Mostra les dades d'un projecte TIA (nom, versió, ruta, dispositius) |
 | `--network-tree` | Mostra l'arbre de dispositius i interfícies de xarxa d'un projecte TIA |
@@ -877,6 +878,25 @@ TiaOpennessApp --csv-to-program <directoriCsv> <P|carpetaPrograma>
 - **`--program-to-csv`** / **`--csv-to-program`**: `Blocks.csv` + `blocks\`, `types\`,
   `tags\`. La carpeta CSV és la mateixa que fan servir `--export-blocks` i
   `--generate-blocks`.
+
+### Dependències de blocs (catàleg de blocs, ROADMAP B1)
+
+```
+TiaOpennessApp --block-deps <P|ProgramBlocks.db> <bloc>[,<bloc>...] [--device=<PLC>] [--with-db=<DB>[,<DB>...]] [--tree]
+```
+
+Llegeix els XML de `<P>\Program\` (no cal TIA) i mostra el **paquet** que formarien els
+blocs arrel: els FB, FC i UDT que necessiten (crides, tipus de les variables,
+multiinstàncies), més els requisits que no hi entren:
+
+- **DB globals** que fan servir: requisit, o membres del paquet amb `--with-db`.
+- **DB d'instància**: cada projecte crea els seus (s'hi afegeix el FB).
+- **Tags i constants** de les taules de variables, amb la taula de cada un.
+- **Constants de sistema** (identificadors de hardware, p. ex. `MC120~UM1_PD`) i
+  **DB d'instància d'instruccions de sistema** (ESTOP1, ACK_GL…), que crea TIA.
+
+`--tree` mostra l'arbre de crides. `WARN` = un nom que no és al programa.
+`--device` cal si el programa té més d'un PLC.
 
 ---
 

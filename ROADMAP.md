@@ -591,6 +591,67 @@ TIAO\
 
 ---
 
+## B - Program-block catalog (proposed 2026-11-17)
+
+Goal: the administrator approves reusable program blocks the same way as hardware kits, and
+engineers add them to a project's program knowing they are the approved version.
+
+### Decisions
+- **Approved element = block package** (user choice): one or more root blocks (FB/FC) plus every
+  block they need, as one unit (e.g. the control FB of a SEW drive with its UDTs and sub-FBs).
+- Packages are built from a project's program folder (`<P>\Program`, from `--extract-program`), not
+  directly from TIA: the XML is the SimaticML that TIA exported, unchanged.
+- Stored in the catalog source (same `Catalog.db`, new tables) with the XML files under
+  `<source>.files\blocks\<package>\`; publishing copies and signs them with the rest of the package,
+  so a changed XML breaks the signature.
+
+### Dependency analysis (no TIA needed)
+From the SimaticML of each block (checked on MyProject: 1173 calls, 1581 typed members):
+- `<CallInfo Name=… BlockType="FB|FC">` → called FB/FC;
+- `Datatype="&quot;X&quot;"` → UDT, or FB used as multi-instance;
+- `<Instance Scope="GlobalVariable">` / `InstanceOfName` → instance DB → its FB;
+- `<Access Scope="GlobalVariable">` first component → global DB (if a DB of the program) or PLC tag;
+- system types and instructions (`TON_TIME`, `GET`…) are not blocks of the program: ignored.
+PLC tags and global DBs used by a package are listed as **external requirements** (not copied).
+
+### Phases
+#### B1 - Dependency analyzer
+- [x] `BlockDependencyService` (Core): dependency graph of a program folder, closure of a set of
+      root blocks, missing references, external requirements. Also classified: system constants
+      (hardware identifiers `MC120~UM1_PD`, from `GlobalConstant` not in a tag table) and instance DBs
+      of system instructions (`<Part Name="ESTOP1"><Instance Scope="GlobalVariable">`, not exported).
+- [x] CLI `--block-deps <P|ProgramBlocks.db> <block>[,<block>…] [--device] [--with-db] [--tree]`.
+      Checked 2026-11-17 on MyProject: 212 elements (FB/FC/OB/GlobalDB/UDT) as roots, 0 unresolved
+      names; e.g. FB_AE_SYSTEM_FLT → 5 members (FB_CP, FB_ALARMS, FC_TIME_FUNCTIONS,
+      UDT_GENERAL_FLT_V2), global DBs AE_PP/CP1_FLTs, instance DBs CP1/CP2, 3 tags.
+- **Gate:** closure of a real FB of MyProject matches what TIA needs (checked by the user).
+
+#### B2 - Packages in the catalog
+- [ ] Catalog schema: `block_packages` (id, name, version, description, root blocks, target group)
+      and `block_package_items` (kind, name, group path, file, SHA-256, root/dependency).
+- [ ] Admin: Catalog › Blocks tab: new package from a project's program (pick root blocks →
+      preview the closure and requirements → save), new version, delete; publish includes the XML.
+- [ ] CLI `--block-package-add`, `--block-package-list`.
+- **Gate:** package published, signature verified, a changed XML is detected.
+
+#### B3 - Use in projects
+- [ ] Add an approved package to `<P>\Program` (name/number conflicts checked, origin package and
+      version recorded in `ProgramBlocks.db`), then `--generate-program` as today.
+- [ ] TIAO: "Add block package…" on the Program page (user mode too); CLI `--add-block-package`.
+- **Gate:** package added to a template program, generated in TIA and compiles.
+
+#### B4 - Later
+- Program editor (instances per device, calls in OBs); kits that bring their block package.
+
+### Decisions (user, 2026-11-17)
+- **Instance DBs are not in the package**: each project creates its own from the FB.
+- **Global DBs** the package reads/writes: the administrator chooses, per DB, whether it goes into
+  the package or stays an external requirement.
+- **Block numbers**: the original number is kept when free; on a conflict the block is imported with
+  automatic numbering and a warning.
+
+---
+
 ## Change log
 
 | Date | Phase | Change |
