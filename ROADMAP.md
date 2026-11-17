@@ -627,11 +627,21 @@ PLC tags and global DBs used by a package are listed as **external requirements*
 - **Gate:** closure of a real FB of MyProject matches what TIA needs (checked by the user).
 
 #### B2 - Packages in the catalog
-- [ ] Catalog schema: `block_packages` (id, name, version, description, root blocks, target group)
-      and `block_package_items` (kind, name, group path, file, SHA-256, root/dependency).
-- [ ] Admin: Catalog › Blocks tab: new package from a project's program (pick root blocks →
-      preview the closure and requirements → save), new version, delete; publish includes the XML.
-- [ ] CLI `--block-package-add`, `--block-package-list`.
+- [x] Catalog schema v3: `block_packages` (package_id, name, version, definition_json) — the
+      definition (`BlockPackageDefinition`: roots, members with file + SHA-256 + role, requirements) is
+      JSON like the kits. XML in `<source>.files\block-packages\<id>\` (hidden from the Files tab),
+      written next to the old folder and swapped in. `BlockPackageService` (Core): FromProgram, Save,
+      Delete, CheckFiles, NextVersion. Publish refuses a source whose package XML differ from the
+      definition; `ApprovedCatalog.Load` checks them again and exposes `BlockPackages`.
+- [x] Admin: Catalog › Blocks tab (list, details, members, requirements, XML check; name and
+      description editable) and "New block package" window (program + PLC, root blocks with filter,
+      global DBs to include as checkboxes, live preview of members and requirements, id/name/version).
+      "New version…" preselects the roots and included DBs and proposes the next version.
+- [x] CLI `--block-package-add`, `--block-package-list`, `--block-package-delete`.
+- Tested 2026-11-17 on a copy of the catalog: package AE_SYSTEM_FLT (5 members, then 6 with
+  CP1_FLTs), versions 1.0→1.3, publish + verify with a test key OK, a changed XML is reported by
+  `--block-package-list` (source) and makes the approved catalog invalid. Note: catalog schema v3
+  cannot be opened by older TIAO builds (install the new one on admin PCs).
 - **Gate:** package published, signature verified, a changed XML is detected.
 
 #### B3 - Use in projects

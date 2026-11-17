@@ -33,7 +33,10 @@ namespace TiaOpennessApp.Services
             if (!Directory.Exists(root))
                 return new List<CatalogSourceFile>();
             string prefix = root.TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+            // Block package XML (block-packages\) is managed with its package, not as a loose file.
+            string packages = prefix + BlockPackageService.FolderName + Path.DirectorySeparatorChar;
             return Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
+                .Where(f => !f.StartsWith(packages, StringComparison.OrdinalIgnoreCase))
                 .Select(f =>
                 {
                     var info = new FileInfo(f);

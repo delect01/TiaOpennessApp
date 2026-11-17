@@ -13,11 +13,12 @@ namespace TiaOpennessApp.Services
     /// <summary>
     /// Approved catalog database (<c>catalog.db</c>). The administrator edits a "catalog source"
     /// copy; publishing signs a copy of it into a package. Version in <c>PRAGMA user_version</c>:
-    /// v1 = catalog_info + types; v2 = + kits (one row per kit, definition stored as JSON).
+    /// v1 = catalog_info + types; v2 = + kits (one row per kit, definition stored as JSON);
+    /// v3 = + block_packages (one row per block package, definition as JSON; XML files in the package folder).
     /// </summary>
     public static class CatalogDatabase
     {
-        public const int CurrentSchemaVersion = 2;
+        public const int CurrentSchemaVersion = 3;
 
         private static readonly JsonSerializerOptions JsonOptions = new JsonSerializerOptions
         {
@@ -69,6 +70,8 @@ namespace TiaOpennessApp.Services
                 Step(connection, 1, SchemaV1);
             if (version < 2)
                 Step(connection, 2, MigrateV1ToV2);
+            if (version < 3)
+                Step(connection, 3, MigrateV2ToV3);
         }
 
         // ------------------------------------------------------------------ info
@@ -275,6 +278,35 @@ namespace TiaOpennessApp.Services
             }
         }
 
+        // ------------------------------------------------------------------ block packages
+
+        /// <summary>Stores a block package definition (replaces one with the same id). Files are handled by BlockPackageService.</summary>
+        public static void SaveBlockPackage(SqliteConnection connection, BlockPackageDefinition package) =>
+            Execute(connection, null,
+                "INSERT INTO block_packages (package_id, name, version, definition_json, modified_utc) " +
+                "VALUES (@id, @n, @v, @j, @m) ON CONFLICT(package_id) DO UPDATE SET name = excluded.name, " +
+                "version = excluded.version, definition_json = excluded.definition_json, modified_utc = excluded.modified_utc;",
+                ("@id", package.Id), ("@n", package.Name), ("@v", package.Version),
+                ("@j", JsonSerializer.Serialize(package, JsonOptions)),
+                ("@m", DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture)));
+
+        public static bool DeleteBlockPackage(SqliteConnection connection, string packageId) =>
+            ExecuteCount(connection, "DELETE FROM block_packages WHERE package_id = @id;", ("@id", packageId)) > 0;
+
+        public static List<BlockPackageDefinition> LoadBlockPackages(SqliteConnection connection)
+        {
+            var packages = new List<BlockPackageDefinition>();
+            if (GetSchemaVersion(connection) < 3)
+                return packages;
+            Query(connection, "SELECT definition_json FROM block_packages ORDER BY package_id;", r =>
+            {
+                BlockPackageDefinition? package = JsonSerializer.Deserialize<BlockPackageDefinition>(r.GetString(0), JsonOptions);
+                if (package != null)
+                    packages.Add(package);
+            });
+            return packages;
+        }
+
         // ------------------------------------------------------------------ schema
 
         private const string SchemaV1 = @"
@@ -297,6 +329,15 @@ CREATE TABLE kits (
     modified_utc    TEXT
 );
 CREATE INDEX idx_kits_device_type ON kits(device_type_key);";
+
+        private const string MigrateV2ToV3 = @"
+CREATE TABLE block_packages (
+    package_id      TEXT PRIMARY KEY COLLATE NOCASE,
+    name            TEXT NOT NULL,
+    version         TEXT NOT NULL,
+    definition_json TEXT NOT NULL,
+    modified_utc    TEXT
+);";
 
         // ------------------------------------------------------------------ helpers
 

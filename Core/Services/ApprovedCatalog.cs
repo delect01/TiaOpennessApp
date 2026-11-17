@@ -193,12 +193,14 @@ namespace TiaOpennessApp.Services
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         };
 
-        private ApprovedCatalog(CatalogManifest manifest, string packageDir, List<CatalogEntry> types, List<KitDefinition> kits)
+        private ApprovedCatalog(CatalogManifest manifest, string packageDir, List<CatalogEntry> types, List<KitDefinition> kits,
+            List<BlockPackageDefinition> blockPackages)
         {
             Manifest = manifest;
             PackageDir = packageDir;
             Types = types;
             Kits = kits;
+            BlockPackages = blockPackages;
         }
 
         public CatalogManifest Manifest { get; }
@@ -206,6 +208,16 @@ namespace TiaOpennessApp.Services
         public string Version => Manifest.CatalogVersion;
         public List<CatalogEntry> Types { get; }
         public List<KitDefinition> Kits { get; }
+        /// <summary>Approved block packages (ROADMAP B2); their XML is in <see cref="BlockPackageFolder"/>.</summary>
+        public List<BlockPackageDefinition> BlockPackages { get; }
+
+        public BlockPackageDefinition? FindBlockPackage(string? id) =>
+            string.IsNullOrWhiteSpace(id)
+                ? null
+                : BlockPackages.FirstOrDefault(p => string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>Folder with the XML files of a block package of this catalog.</summary>
+        public string BlockPackageFolder(string id) => BlockPackageService.PackageFolder(PackageDir, id);
 
         public KitDefinition? FindKit(string? kitId) =>
             string.IsNullOrWhiteSpace(kitId)
@@ -252,6 +264,13 @@ namespace TiaOpennessApp.Services
                 if (invalid.Count > 0)
                     throw new InvalidDataException("Kits not valid: " +
                         string.Join("; ", invalid.Select(k => $"{k.Id}: {string.Join(", ", k.Errors)}")));
+
+                // Every block package must have exactly its recorded XML files.
+                string filesRoot = CatalogSourceFiles.FolderFor(sourceDb);
+                List<string> packageProblems = CatalogDatabase.LoadBlockPackages(check)
+                    .SelectMany(p => BlockPackageService.CheckFiles(filesRoot, p)).ToList();
+                if (packageProblems.Count > 0)
+                    throw new InvalidDataException("Block packages not valid: " + string.Join("; ", packageProblems));
             }
 
             if (!IsValidVersion(version))
@@ -379,8 +398,16 @@ namespace TiaOpennessApp.Services
             {
                 File.WriteAllBytes(temp, databaseBytes);
                 using (SqliteConnection db = CatalogDatabase.OpenReadOnly(temp))
+                {
+                    List<BlockPackageDefinition> packages = CatalogDatabase.LoadBlockPackages(db);
+                    // The manifest already signs the files; this checks the database agrees with them.
+                    List<string> problems = packages.SelectMany(p => BlockPackageService.CheckFiles(result.PackageDir, p)).ToList();
+                    if (problems.Count > 0)
+                        throw new InvalidDataException("Approved catalog block packages are not valid:" + Environment.NewLine + "  " +
+                                                       string.Join(Environment.NewLine + "  ", problems));
                     return new ApprovedCatalog(result.Manifest!, result.PackageDir,
-                        CatalogDatabase.LoadTypes(db), CatalogDatabase.LoadKits(db));
+                        CatalogDatabase.LoadTypes(db), CatalogDatabase.LoadKits(db), packages);
+                }
             }
             finally
             {

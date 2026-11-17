@@ -106,6 +106,76 @@
                 </Grid>
             </TabItem>
 
+            <!-- Block packages (ROADMAP B2) -->
+            <TabItem Header="Blocks">
+                <Grid Margin="6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="300" />
+                        <ColumnDefinition Width="6" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <DockPanel Grid.Column="0">
+                        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,6,0,0">
+                            <Button Content="New package…" Click="NewPackage_Click" />
+                            <Button Content="New version…" Click="NewPackageVersion_Click" />
+                            <Button Content="Delete" Click="DeletePackage_Click" Margin="0" />
+                        </StackPanel>
+                        <ListBox x:Name="PackageList" SelectionChanged="PackageList_SelectionChanged" DisplayMemberPath="Display" />
+                    </DockPanel>
+
+                    <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" />
+
+                    <DockPanel Grid.Column="2" x:Name="PackagePanel" IsEnabled="False">
+                        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,6,0,0">
+                            <Button Content="Save package" Click="SavePackage_Click" Style="{StaticResource PrimaryButton}" />
+                            <Button Content="Discard changes" Click="DiscardPackage_Click" />
+                            <TextBlock x:Name="PackageCheckText" VerticalAlignment="Center" Margin="8,0" />
+                        </StackPanel>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel Margin="4,0">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="110" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Text="Id" VerticalAlignment="Center" />
+                                    <TextBox Grid.Row="0" Grid.Column="1" x:Name="PackageIdBox" Style="{StaticResource ReadOnlyBox}" />
+                                    <TextBlock Grid.Row="1" Text="Name" VerticalAlignment="Center" />
+                                    <TextBox Grid.Row="1" Grid.Column="1" x:Name="PackageNameBox" />
+                                    <TextBlock Grid.Row="2" Text="Version" VerticalAlignment="Center" />
+                                    <TextBox Grid.Row="2" Grid.Column="1" x:Name="PackageVersionBox" Style="{StaticResource ReadOnlyBox}"
+                                             ToolTip="Use 'New version…' to take the blocks again from a program" />
+                                    <TextBlock Grid.Row="3" Text="Description" VerticalAlignment="Center" />
+                                    <TextBox Grid.Row="3" Grid.Column="1" x:Name="PackageDescriptionBox" />
+                                    <TextBlock Grid.Row="4" Text="Taken from" VerticalAlignment="Center" />
+                                    <TextBox Grid.Row="4" Grid.Column="1" x:Name="PackageSourceBox" Style="{StaticResource ReadOnlyBox}" />
+                                </Grid>
+
+                                <TextBlock Text="Members (imported in this order)" Style="{StaticResource SectionHeader}" />
+                                <DataGrid x:Name="MembersGrid" IsReadOnly="True" AutoGenerateColumns="False" HeadersVisibility="Column" MaxHeight="260">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Role" Binding="{Binding Role}" Width="90" />
+                                        <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="80" />
+                                        <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="220" />
+                                        <DataGridTextColumn Header="No." Binding="{Binding Number}" Width="50" />
+                                        <DataGridTextColumn Header="Language" Binding="{Binding Language}" Width="80" />
+                                        <DataGridTextColumn Header="Folder" Binding="{Binding GroupPath}" Width="*" />
+                                    </DataGrid.Columns>
+                                </DataGrid>
+
+                                <TextBlock Text="Requirements (the project must provide them)" Style="{StaticResource SectionHeader}" />
+                                <TextBox x:Name="RequirementsBox" Style="{StaticResource CodeBox}" TextWrapping="Wrap" MaxHeight="220"
+                                         VerticalScrollBarVisibility="Auto" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </DockPanel>
+                </Grid>
+            </TabItem>
+
             <!-- Types -->
             <TabItem Header="Types">
                 <DockPanel Margin="6">

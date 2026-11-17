@@ -106,10 +106,12 @@ namespace Tiao.Admin
             using SqliteConnection db = CatalogDatabase.Open(_sourcePath);
             List<CatalogEntry> types = CatalogDatabase.LoadTypes(db);
             List<KitDefinition> kits = CatalogDatabase.LoadKits(db);
+            List<BlockPackageDefinition> packages = CatalogDatabase.LoadBlockPackages(db);
             TypesGrid.ItemsSource = types;
             KitList.ItemsSource = kits.Select(k => new KitItem(k)).ToList();
+            ReloadPackages(packages);
             ReloadFiles();
-            Status($"{types.Count} types, {kits.Count} kits.");
+            Status($"{types.Count} types, {kits.Count} kits, {packages.Count} block packages.");
 
             string? id = selectKitId ?? _kit?.Id;
             KitItem? again = KitList.Items.Cast<KitItem>().FirstOrDefault(i => string.Equals(i.Kit.Id, id, StringComparison.OrdinalIgnoreCase));
@@ -213,6 +215,151 @@ namespace Tiao.Admin
                 Reload(window.CreatedKitId);
                 Status($"Kit '{window.CreatedKitId}' created. Review it, set the limits and save; then publish.");
             }
+        }
+
+        // ------------------------------------------------------------------ block packages
+
+        private BlockPackageDefinition? _package; // working copy of the selected package
+
+        private void ReloadPackages(List<BlockPackageDefinition> packages, string? selectId = null)
+        {
+            string? id = selectId ?? _package?.Id;
+            PackageList.ItemsSource = packages.Select(p => new PackageItem(p)).ToList();
+            PackageItem? again = PackageList.Items.Cast<PackageItem>()
+                .FirstOrDefault(i => string.Equals(i.Package.Id, id, StringComparison.OrdinalIgnoreCase));
+            if (again != null)
+                PackageList.SelectedItem = again;
+            else
+                ShowPackage(null);
+        }
+
+        private void PackageList_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
+            ShowPackage((PackageList.SelectedItem as PackageItem)?.Package);
+
+        private void ShowPackage(BlockPackageDefinition? package)
+        {
+            _package = package == null ? null : JsonSerializer.Deserialize<BlockPackageDefinition>(JsonSerializer.Serialize(package));
+            PackagePanel.IsEnabled = _package != null;
+            PackageIdBox.Text = _package?.Id ?? string.Empty;
+            PackageNameBox.Text = _package?.Name ?? string.Empty;
+            PackageVersionBox.Text = _package?.Version ?? string.Empty;
+            PackageDescriptionBox.Text = _package?.Description ?? string.Empty;
+            PackageSourceBox.Text = _package == null ? string.Empty : $"{_package.SourceProgram}  (PLC {_package.SourcePlc})";
+            MembersGrid.ItemsSource = _package?.Members.Select(m => new MemberRow(m)).ToList();
+            RequirementsBox.Text = _package == null ? string.Empty : DescribeRequirements(_package.Requirements);
+
+            PackageCheckText.Text = string.Empty;
+            if (_package != null && _sourcePath != null)
+            {
+                List<string> problems = BlockPackageService.CheckFiles(CatalogSourceFiles.FolderFor(_sourcePath), _package);
+                PackageCheckText.Text = problems.Count == 0 ? "XML files OK" : string.Join("; ", problems);
+                ThemeBrushes.Set(PackageCheckText, problems.Count == 0 ? ThemeBrushes.SuccessKey : ThemeBrushes.ErrorKey);
+            }
+        }
+
+        private static string DescribeRequirements(BlockPackageRequirements r)
+        {
+            var lines = new List<string>();
+            if (r.GlobalDbs.Count > 0)
+                lines.Add($"Global DBs: {string.Join(", ", r.GlobalDbs)}");
+            if (r.InstanceDbs.Count > 0)
+                lines.Add($"Instance DBs (created by each project): {string.Join(", ", r.InstanceDbs.Select(d => $"{d.Name} ({d.Of})"))}");
+            foreach (IGrouping<string, BlockPackageTag> table in r.Tags.GroupBy(t => t.Table))
+                lines.Add($"Tags of '{table.Key}': {string.Join(", ", table.Select(t => t.Name))}");
+            if (r.Constants.Count > 0)
+                lines.Add($"Constants: {string.Join(", ", r.Constants.Select(t => t.Name))}");
+            if (r.SystemConstants.Count > 0)
+                lines.Add($"Hardware identifiers: {string.Join(", ", r.SystemConstants)}");
+            if (r.SystemInstanceDbs.Count > 0)
+                lines.Add($"System instruction DBs (created by TIA): {string.Join(", ", r.SystemInstanceDbs.Select(d => $"{d.Name} ({d.Of})"))}");
+            return lines.Count == 0 ? "None." : string.Join(Environment.NewLine, lines);
+        }
+
+        private void NewPackage_Click(object sender, RoutedEventArgs e) => OpenPackageWindow(null);
+
+        private void NewPackageVersion_Click(object sender, RoutedEventArgs e)
+        {
+            if (PackageList.SelectedItem is PackageItem item)
+                OpenPackageWindow(item.Package);
+            else
+                Status("Select the package to make a new version of.", error: true);
+        }
+
+        private void OpenPackageWindow(BlockPackageDefinition? existing)
+        {
+            if (_sourcePath == null)
+                return;
+            var window = new NewBlockPackageWindow(_sourcePath, existing) { Owner = Window.GetWindow(this) };
+            if (window.ShowDialog() == true)
+            {
+                using (SqliteConnection db = CatalogDatabase.Open(_sourcePath))
+                    ReloadPackages(CatalogDatabase.LoadBlockPackages(db), window.SavedPackageId);
+                ReloadFiles();
+                Status($"Block package '{window.SavedPackageId}' saved. Publish a new version to make it available to users.");
+            }
+        }
+
+        private void SavePackage_Click(object sender, RoutedEventArgs e)
+        {
+            if (_package == null || _sourcePath == null)
+                return;
+            _package.Name = PackageNameBox.Text.Trim();
+            _package.Description = PackageDescriptionBox.Text.Trim();
+            if (_package.Name.Length == 0)
+            {
+                Status("The package needs a name.", error: true);
+                return;
+            }
+            using (SqliteConnection db = CatalogDatabase.Open(_sourcePath))
+            {
+                CatalogDatabase.SaveBlockPackage(db, _package);
+                ReloadPackages(CatalogDatabase.LoadBlockPackages(db), _package.Id);
+            }
+            Status($"Block package '{PackageIdBox.Text}' saved.");
+        }
+
+        private void DiscardPackage_Click(object sender, RoutedEventArgs e) =>
+            ShowPackage((PackageList.SelectedItem as PackageItem)?.Package);
+
+        private void DeletePackage_Click(object sender, RoutedEventArgs e)
+        {
+            if (PackageList.SelectedItem is not PackageItem item || _sourcePath == null)
+                return;
+            if (MessageBox.Show(Window.GetWindow(this), $"Delete block package '{item.Package.Id}' and its XML files from the catalog source?",
+                    "Delete block package", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                return;
+            BlockPackageService.Delete(_sourcePath, item.Package.Id);
+            _package = null;
+            Reload();
+            Status($"Block package '{item.Package.Id}' deleted from the catalog source.");
+        }
+
+        private sealed class PackageItem
+        {
+            public PackageItem(BlockPackageDefinition package) => Package = package;
+            public BlockPackageDefinition Package { get; }
+            public string Display => $"{Package.Id}  v{Package.Version}  —  {Package.Members.Count} blocks";
+            public override string ToString() => Display;
+        }
+
+        private sealed class MemberRow
+        {
+            public MemberRow(BlockPackageMember m)
+            {
+                Role = m.Role;
+                Type = m.Kind == "Type" ? "UDT" : m.BlockType;
+                Name = m.Name;
+                Number = m.Number?.ToString() ?? string.Empty;
+                Language = m.ProgrammingLanguage;
+                GroupPath = m.GroupPath;
+            }
+
+            public string Role { get; }
+            public string Type { get; }
+            public string Name { get; }
+            public string Number { get; }
+            public string Language { get; }
+            public string GroupPath { get; }
         }
 
         // ------------------------------------------------------------------ types
@@ -437,7 +584,8 @@ namespace Tiao.Admin
                 if (check.IsValid)
                 {
                     ApprovedCatalog catalog = ApprovedCatalog.Load(package);
-                    Log($"  VALID - version {catalog.Version}, {catalog.Types.Count} types, {catalog.Kits.Count} kits " +
+                    Log($"  VALID - version {catalog.Version}, {catalog.Types.Count} types, {catalog.Kits.Count} kits, " +
+                        $"{catalog.BlockPackages.Count} block packages " +
                         $"(published {check.Manifest!.PublishedUtc} by {check.Manifest.Publisher})");
                 }
             }

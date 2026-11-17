@@ -127,6 +127,35 @@ namespace TiaOpennessApp
                     BlockDeps(positional[0], SplitList(positional[1]), Option("device"), SplitList(Option("with-db")), Flag("tree"));
                     return true;
 
+                case "--block-package-add":
+                    if (positional.Length < 3 || Option("id") == null)
+                        return Usage("--block-package-add <catalogSource.db> <P|ProgramBlocks.db> <block>[,<block>...] --id=<id> " +
+                                     "[--name=\"...\"] [--version=<v>] [--description=\"...\"] [--device=<PLC>] [--with-db=<DB>[,<DB>...]]");
+                    BlockPackageAdd(positional[0], positional[1], SplitList(positional[2]), Option("id")!, Option("name"),
+                        Option("version"), Option("description"), Option("device"), SplitList(Option("with-db")));
+                    return true;
+
+                case "--block-package-list":
+                    if (positional.Length < 1)
+                        return Usage("--block-package-list <catalogSource.db|approvedCatalogRoot> [--public-key=<file>] [--details]");
+                    BlockPackageList(positional[0], Option("public-key"), Flag("details"));
+                    return true;
+
+                case "--block-package-delete":
+                    if (positional.Length < 2)
+                        return Usage("--block-package-delete <catalogSource.db> <id>");
+                    if (BlockPackageService.Delete(positional[0], positional[1]))
+                    {
+                        Console.WriteLine($"Block package '{positional[1]}' deleted from {Path.GetFullPath(positional[0])}.");
+                        Environment.ExitCode = 0;
+                    }
+                    else
+                    {
+                        Console.WriteLine($"ERROR: no block package '{positional[1]}' in {Path.GetFullPath(positional[0])}.");
+                        Environment.ExitCode = 1;
+                    }
+                    return true;
+
                 default:
                     return false;
             }
@@ -152,6 +181,8 @@ namespace TiaOpennessApp
             Console.WriteLine("  --block-deps <P> <block>[,<block>...] [--device=<PLC>] [--with-db=<DB>,...] [--tree]");
             Console.WriteLine("Catalog:");
             Console.WriteLine("  --extract-catalog <project.ap21> [<C>|db]   --catalog-publish   --catalog-verify   --kit-list ...");
+            Console.WriteLine("  --block-package-add <source.db> <P> <block>[,...] --id=<id> [--with-db=...]   --block-package-list <source.db|catalog>");
+            Console.WriteLine("  --block-package-delete <source.db> <id>");
             Console.WriteLine("Projects in TIA:");
             Console.WriteLine("  --project-info <project.ap21>      --network-tree <project.ap21>");
             Console.WriteLine("  --new-tia-project <dir> <name>     --generate-project-db <db> <approvedCatalog> <dir> <name> [aml]");
@@ -579,6 +610,113 @@ namespace TiaOpennessApp
             foreach (string file in graph.Unreadable)
                 Console.WriteLine($"  WARN unreadable XML: {file}");
             Environment.ExitCode = 0;
+        }
+
+        private static void BlockPackageAdd(string sourceDb, string projectOrPath, List<string> roots, string id, string? name,
+            string? version, string? description, string? device, List<string> withDbs)
+        {
+            if (!File.Exists(sourceDb))
+            {
+                Console.WriteLine($"ERROR: catalog source not found: {Path.GetFullPath(sourceDb)}");
+                Environment.ExitCode = 1;
+                return;
+            }
+            if (!TryReadProgram(projectOrPath, out ProgramDbContent content))
+                return;
+            ProgramCheck check = ProgramDbService.Check(content);
+            if (!check.IsClean)
+            {
+                Console.WriteLine($"ERROR: the program's XML files are not as extracted ({check.Missing.Count} missing, {check.Changed.Count} changed); see --program-info.");
+                Environment.ExitCode = 1;
+                return;
+            }
+            List<string> devices = BlockDependencyService.Devices(content);
+            string? plc = device ?? (devices.Count == 1 ? devices[0] : null);
+            if (plc == null || !devices.Contains(plc, StringComparer.OrdinalIgnoreCase))
+            {
+                Console.WriteLine($"ERROR: choose the PLC with --device=<PLC> ({string.Join(", ", devices)}).");
+                Environment.ExitCode = 2;
+                return;
+            }
+
+            BlockPackageDefinition? existing;
+            using (var source = CatalogDatabase.Open(sourceDb))
+                existing = CatalogDatabase.LoadBlockPackages(source)
+                    .FirstOrDefault(p => string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase));
+            string? existingVersion = existing?.Version;
+
+            // A new version keeps the name and description unless they are given again.
+            BlockPackageDraft draft = BlockPackageService.FromProgram(content, plc, roots, withDbs, id,
+                name ?? existing?.Name ?? string.Empty,
+                version ?? BlockPackageService.NextVersion(existingVersion),
+                description ?? existing?.Description ?? string.Empty);
+            BlockPackageService.Save(sourceDb, draft);
+            BlockPackageDefinition p = draft.Package;
+            Console.WriteLine($"Block package '{p.Id}' v{p.Version} {(existingVersion == null ? "added to" : $"replaces v{existingVersion} in")} {Path.GetFullPath(sourceDb)}");
+            PrintPackage(p, details: true);
+            foreach (string warning in draft.Warnings)
+                Console.WriteLine($"  WARN {warning}");
+            Environment.ExitCode = 0;
+        }
+
+        private static void BlockPackageList(string catalog, string? publicKey, bool details)
+        {
+            List<BlockPackageDefinition> packages;
+            var problems = new List<string>();
+            if (catalog.EndsWith(".db", StringComparison.OrdinalIgnoreCase))
+            {
+                using (var source = CatalogDatabase.Open(catalog))
+                    packages = CatalogDatabase.LoadBlockPackages(source);
+                string filesRoot = CatalogSourceFiles.FolderFor(catalog);
+                problems.AddRange(packages.SelectMany(p => BlockPackageService.CheckFiles(filesRoot, p)));
+                Console.WriteLine($"Catalog source {Path.GetFullPath(catalog)}: {packages.Count} block package(s)");
+            }
+            else
+            {
+                CatalogKey? trusted = publicKey == null ? null : CatalogKey.Load(publicKey).PublicOnly();
+                ApprovedCatalog approved;
+                try
+                {
+                    approved = ApprovedCatalog.Load(catalog, trusted);
+                }
+                catch (InvalidDataException ex)
+                {
+                    Console.WriteLine($"ERROR: {ex.Message}");
+                    Environment.ExitCode = 1;
+                    return;
+                }
+                packages = approved.BlockPackages;
+                Console.WriteLine($"Approved catalog v{approved.Version} (signature OK): {packages.Count} block package(s)");
+            }
+
+            foreach (BlockPackageDefinition p in packages)
+                PrintPackage(p, details);
+            foreach (string problem in problems)
+                Console.WriteLine($"  ERROR {problem}");
+            Environment.ExitCode = problems.Count == 0 ? 0 : 1;
+        }
+
+        private static void PrintPackage(BlockPackageDefinition p, bool details)
+        {
+            BlockPackageRequirements r = p.Requirements;
+            Console.WriteLine($"  {p.Id,-24} v{p.Version,-6} {p.Members.Count,3} member(s)  roots: {string.Join(", ", p.Roots)}" +
+                              (string.IsNullOrWhiteSpace(p.Name) || p.Name == p.Id ? "" : $"  — {p.Name}"));
+            if (!details)
+                return;
+            foreach (BlockPackageMember m in p.Members)
+                Console.WriteLine($"      {m.Role,-10} {(m.Kind == "Type" ? "UDT" : m.BlockType),-9} {m.Name}");
+            if (r.GlobalDbs.Count > 0)
+                Console.WriteLine($"      requires global DBs: {string.Join(", ", r.GlobalDbs)}");
+            if (r.InstanceDbs.Count > 0)
+                Console.WriteLine($"      instance DBs (created per project): {string.Join(", ", r.InstanceDbs.Select(d => $"{d.Name} ({d.Of})"))}");
+            if (r.Tags.Count > 0)
+                Console.WriteLine($"      requires {r.Tags.Count} PLC tag(s): {string.Join(", ", r.Tags.Take(12).Select(t => t.Name))}{(r.Tags.Count > 12 ? ", …" : "")}");
+            if (r.Constants.Count > 0)
+                Console.WriteLine($"      requires constants: {string.Join(", ", r.Constants.Select(t => t.Name))}");
+            if (r.SystemConstants.Count > 0)
+                Console.WriteLine($"      requires hardware identifiers: {string.Join(", ", r.SystemConstants)}");
+            if (r.SystemInstanceDbs.Count > 0)
+                Console.WriteLine($"      system instruction DBs: {string.Join(", ", r.SystemInstanceDbs.Select(d => $"{d.Name} ({d.Of})"))}");
         }
 
         private static void PrintTree(ProgramElement element, string indent, HashSet<ProgramElement> path)

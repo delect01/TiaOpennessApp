@@ -72,6 +72,9 @@ dotnet run -- <command> [arguments...]
 | `--program-to-csv` | Converteix `<P>\Program\` a `<P>\Csv\` (`Blocks.csv` + XML) |
 | `--csv-to-program` | Converteix una carpeta `Blocks.csv` + XML a `<P>\Program\` |
 | `--block-deps` | Dependències d'un o més blocs (el paquet de blocs que formarien), sense TIA |
+| `--block-package-add` | Crea (o en fa una versió nova) un paquet de blocs al catàleg font a partir del programa d'un projecte |
+| `--block-package-list` | Llista els paquets de blocs d'un catàleg font o d'un catàleg aprovat (comprova els XML) |
+| `--block-package-delete` | Esborra un paquet de blocs del catàleg font |
 | `--add-kit` | Afegeix a un `project.db` una còpia d'un kit aprovat (adreces I/Q i tags automàtics) |
 | `--project-info` | Mostra les dades d'un projecte TIA (nom, versió, ruta, dispositius) |
 | `--network-tree` | Mostra l'arbre de dispositius i interfícies de xarxa d'un projecte TIA |
@@ -897,6 +900,28 @@ multiinstàncies), més els requisits que no hi entren:
 
 `--tree` mostra l'arbre de crides. `WARN` = un nom que no és al programa.
 `--device` cal si el programa té més d'un PLC.
+
+### Paquets de blocs al catàleg (ROADMAP B2)
+
+```
+TiaOpennessApp --block-package-add <catalogSource.db> <P|ProgramBlocks.db> <bloc>[,<bloc>...] --id=<id> [--name="..."] [--version=<v>] [--description="..."] [--device=<PLC>] [--with-db=<DB>[,<DB>...]]
+TiaOpennessApp --block-package-list <catalogSource.db|carpetaCatàlegAprovat> [--public-key=<fitxer>] [--details]
+TiaOpennessApp --block-package-delete <catalogSource.db> <id>
+```
+
+- **`--block-package-add`**: calcula el paquet com `--block-deps` i el desa al catàleg
+  font: la definició a la taula `block_packages` (esquema v3 del catàleg) i els XML a
+  `<font>.files\block-packages\<id>\`. Si l'id ja existeix, en fa una **versió nova**
+  (per defecte la versió següent, p. ex. 1.0 → 1.1) i manté el nom i la descripció si no
+  es tornen a donar. S'atura si algun XML del programa falta o s'ha modificat.
+- En publicar (`--catalog-publish` o la pestanya Publish), els XML dels paquets entren
+  al paquet signat: un XML modificat fa que el catàleg deixi de ser vàlid. També es
+  comprova que cada paquet tingui exactament els seus XML amb el SHA-256 desat.
+- **`--block-package-list`**: amb un `.db` llista el catàleg font i comprova els XML
+  (sortida 1 si n'hi ha de modificats o que falten); amb una carpeta, verifica la
+  signatura del catàleg aprovat i en llista els paquets.
+
+A TIAO: **Catalog › Blocks** (New package…, New version…, Delete, nom i descripció).
 
 ---
 
