@@ -145,10 +145,11 @@ namespace TiaOpennessApp.Services
                 if (targetSet.Contains((area, occStart)))
                     continue;
 
-                int occLen = Math.Max(1, SafeNumber(occupied.Length));
+                // Address.Length is in bits: compare whole byte ranges, not only the first byte.
+                int occLen = Bytes(SafeNumber(occupied.Length));
                 bool collides = pending.Any(p =>
                     FirstChar(p.Report.IoType) == area &&
-                    RangesOverlap(occStart, occLen, p.Target, 1));
+                    RangesOverlap(occStart, occLen, p.Target, Bytes(p.Report.Length)));
                 if (collides)
                     TryParkAddress(occupied);
             }
@@ -248,6 +249,29 @@ namespace TiaOpennessApp.Services
             return null;
         }
 
+        private static DeviceItem? FindItemBySanitizedName(Device device, string sanitized)
+        {
+            DeviceItem? Walk(DeviceItem item)
+            {
+                if (string.Equals(DocsExportService.SanitizeModuleName(item.Name, string.Empty), sanitized, StringComparison.OrdinalIgnoreCase))
+                    return item;
+                foreach (DeviceItem child in item.DeviceItems)
+                {
+                    DeviceItem? found = Walk(child);
+                    if (found != null)
+                        return found;
+                }
+                return null;
+            }
+            foreach (DeviceItem top in device.DeviceItems)
+            {
+                DeviceItem? found = Walk(top);
+                if (found != null)
+                    return found;
+            }
+            return null;
+        }
+
         private static DeviceItem? FindItemRecursive(DeviceItem item, string name)
         {
             if (item.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
@@ -282,6 +306,9 @@ namespace TiaOpennessApp.Services
         private static AddressResolution FindAddress(Device device, string moduleName, string subModuleName, string ioType)
         {
             DeviceItem? module = FindItemByName(device, moduleName);
+            // Devices kept from the golden AML keep TIA's original item names, while the documents
+            // hold the sanitized ones ("4Ports_1" → "M_4Ports_1").
+            module ??= FindItemBySanitizedName(device, moduleName);
             if (module == null)
                 return new AddressResolution { Error = $"Mòdul '{moduleName}' no trobat al dispositiu '{device.Name}'." };
 
@@ -295,6 +322,9 @@ namespace TiaOpennessApp.Services
                     // en crear-lo. Agafa l'únic item sota el mòdul amb adreça del tipus.
                     target = FindSingleItemWithAddress(module, FirstChar(ioType));
                 }
+                // GSD devices (e.g. IO-Link masters, encoders): the submodule is not always below the
+                // module item in TIA's tree; look for it by name in the whole device.
+                target ??= FindItemByName(device, subModuleName!);
                 if (target == null)
                     return new AddressResolution { Error = $"Submòdul '{subModuleName}' no trobat sota el mòdul '{moduleName}'." };
             }
@@ -327,6 +357,8 @@ namespace TiaOpennessApp.Services
         {
             return value.Length > 0 ? value[0] : '\0';
         }
+
+        private static int Bytes(int bits) => Math.Max(1, (bits + 7) / 8);
 
         private static bool RangesOverlap(int s1, int l1, int s2, int l2)
         {
@@ -385,7 +417,8 @@ namespace TiaOpennessApp.Services
             var all = new List<Address>();
             try
             {
-                foreach (Device device in _project.Devices)
+                // Every device, also those in groups or ungrouped (GSD devices of the golden AML).
+                foreach (Device device in DevicesAndNetworksService.EnumerateAllDevices(_project))
                 {
                     try { all.AddRange(EnumerateDeviceAddresses(device)); }
                     catch { }

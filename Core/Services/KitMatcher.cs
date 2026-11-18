@@ -32,12 +32,14 @@ namespace TiaOpennessApp.Services
 
             if (!Same(device.TypeKey, kit.DeviceTypeKey))
                 diffs.Add($"type '{device.TypeKey}' instead of '{kit.DeviceTypeKey}'");
-            if (!string.IsNullOrWhiteSpace(kit.Firmware) && !Same(device.Firmware, kit.Firmware))
+            if (!string.IsNullOrWhiteSpace(kit.Firmware) && !SameFirmware(device.Firmware, kit.Firmware))
                 diffs.Add($"firmware '{device.Firmware}' instead of '{kit.Firmware}'");
 
+            // Interfaces: subnet and IO system only. The item name depends on TIA's language or on a rename
+            // ("Interfaz PROFINET", "PROFINET interface", "CAMPO"...), so it is shown but not compared.
             CompareSets(diffs, "interface",
-                kit.Interfaces.Select(i => $"{i.InterfaceItem} → {Show(i.Subnet)} / {Show(i.MasterIoSystem)}"),
-                doc.Interfaces.Where(i => Same(i.Device, name)).Select(i => $"{i.InterfaceItem} → {Show(i.Subnet)} / {Show(i.MasterIoSystem)}"));
+                kit.Interfaces.Select(i => ($"{Show(i.Subnet)} / {Show(i.MasterIoSystem)}", i.InterfaceItem)),
+                doc.Interfaces.Where(i => Same(i.Device, name)).Select(i => ($"{Show(i.Subnet)} / {Show(i.MasterIoSystem)}", i.InterfaceItem)));
 
             List<ModuleSpec> modules = doc.Modules.Where(m => Same(m.Device, name)).ToList();
             List<ModuleAddressSpec> addresses = doc.ModuleAddresses.Where(a => Same(a.Device, name)).ToList();
@@ -46,7 +48,10 @@ namespace TiaOpennessApp.Services
             foreach (KitModule fixedModule in kit.Modules)
             {
                 string moduleName = KitService.Expand(fixedModule.ModuleName, name);
-                int index = modules.FindIndex(m => Same(m.ModuleName, moduleName) && m.Slot == fixedModule.Slot && Same(m.TypeKey, fixedModule.TypeKey));
+                // The head module (the station's own type: CPU, IM, DAP) is matched by slot and type only:
+                // its item name is free ("PLC" station with a "CPU82" CPU, "M_05PN" IM...).
+                bool head = Same(fixedModule.TypeKey, kit.DeviceTypeKey);
+                int index = modules.FindIndex(m => (head || Same(m.ModuleName, moduleName)) && m.Slot == fixedModule.Slot && Same(m.TypeKey, fixedModule.TypeKey));
                 if (index >= 0)
                     modules.RemoveAt(index);
                 else
@@ -190,19 +195,27 @@ namespace TiaOpennessApp.Services
         /// <summary>
         /// Multiset comparison: every expected item must appear once in the actual list and vice versa.
         /// </summary>
-        private static void CompareSets(List<string> diffs, string what, IEnumerable<string> expected, IEnumerable<string> actual)
+        private static void CompareSets(List<string> diffs, string what, IEnumerable<(string Key, string Label)> expected,
+            IEnumerable<(string Key, string Label)> actual)
         {
-            List<string> remaining = actual.ToList();
-            foreach (string item in expected)
+            var remaining = actual.ToList();
+            foreach (var item in expected)
             {
-                int index = remaining.FindIndex(a => string.Equals(a, item, StringComparison.OrdinalIgnoreCase));
+                int index = remaining.FindIndex(a => string.Equals(a.Key, item.Key, StringComparison.OrdinalIgnoreCase));
                 if (index >= 0)
                     remaining.RemoveAt(index);
                 else
-                    diffs.Add($"missing {what} [{item}]");
+                    diffs.Add($"missing {what} [{item.Label} → {item.Key}]");
             }
-            foreach (string extra in remaining)
-                diffs.Add($"extra {what} [{extra}]");
+            foreach (var extra in remaining)
+                diffs.Add($"extra {what} [{extra.Label} → {extra.Key}]");
+        }
+
+        /// <summary>"V1.7" = "V1,7" = "1.7" (kits typed by hand may use a decimal comma or omit the V).</summary>
+        private static bool SameFirmware(string? a, string? b)
+        {
+            static string Norm(string? v) => (v ?? string.Empty).Trim().Replace(',', '.').TrimStart('V', 'v');
+            return string.Equals(Norm(a), Norm(b), StringComparison.OrdinalIgnoreCase);
         }
 
         private static string Slot(int? slot) => slot?.ToString() ?? "-";

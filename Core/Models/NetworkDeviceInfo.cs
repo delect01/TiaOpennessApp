@@ -39,5 +39,7 @@ namespace TiaOpennessApp.Models
         public string OrderNumber { get; set; } = string.Empty;
         public string TypeIdentifier { get; set; } = string.Empty;
         public int PositionNumber { get; set; }
+        /// <summary>Firmware version of the item as TIA shows it (e.g. "V4.2"); empty if it has none.</summary>
+        public string Firmware { get; set; } = string.Empty;
     }
 }

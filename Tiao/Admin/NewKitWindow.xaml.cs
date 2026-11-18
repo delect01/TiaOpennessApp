@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Data.Sqlite;
 using Microsoft.Win32;
+using TiaOpennessApp.Models.Catalog;
 using TiaOpennessApp.Models.Generation;
 using TiaOpennessApp.Services;
 
@@ -14,6 +15,8 @@ namespace Tiao.Admin
         private readonly string _catalogSource;
         private readonly AdminSettings _settings;
         private GenerationDocument? _doc;
+        /// <summary>Types of the source project (its catalog table / Catalog.csv).</summary>
+        private List<CatalogEntry> _projectTypes = new();
 
         public NewKitWindow(string catalogSource, AdminSettings settings)
         {
@@ -57,9 +60,18 @@ namespace Tiao.Admin
                 }
             }
 
-            GenerationParseResult parsed = isDb
-                ? new DbGenerationReader(path).Read()
-                : CsvGenerationReader.ForFolder(path).Read();
+            GenerationParseResult parsed;
+            if (isDb)
+            {
+                var reader = new DbGenerationReader(path);
+                parsed = reader.Read();
+                _projectTypes = reader.ProjectCatalog.ToList();
+            }
+            else
+            {
+                parsed = CsvGenerationReader.ForFolder(path).Read();
+                _projectTypes = CatalogService.Load(Path.Combine(path, HardwareDbService.CatalogCsvFileName));
+            }
             SqliteConnection.ClearAllPools();
             if (parsed.HasErrors)
             {
@@ -114,6 +126,8 @@ namespace Tiao.Admin
                         MessageBox.Show(this, $"Kit '{derived.Kit.Id}' already exists. Replace it?", Title,
                             MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                         return;
+                    if (!AddMissingTypes(db, derived.Kit))
+                        return;
                     CatalogDatabase.SaveKit(db, derived.Kit);
                 }
 
@@ -128,6 +142,38 @@ namespace Tiao.Admin
             {
                 MessageBox.Show(this, ex.Message, "Kit not created", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
+        }
+
+        /// <summary>
+        /// Types the kit uses that the catalog source lacks (e.g. a type first seen in this project) are
+        /// offered from the project's own types. False when the administrator cancels.
+        /// </summary>
+        private bool AddMissingTypes(SqliteConnection db, KitDefinition kit)
+        {
+            var known = new HashSet<string>(CatalogDatabase.LoadTypes(db).Select(t => t.TypeKey), StringComparer.OrdinalIgnoreCase);
+            List<string> needed = new[] { kit.DeviceTypeKey }
+                .Concat(kit.Modules.Select(m => m.TypeKey))
+                .Concat(kit.AllowedModules.Select(o => o.TypeKey))
+                .Where(k => !string.IsNullOrWhiteSpace(k) && !known.Contains(k))
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (needed.Count == 0)
+                return true;
+
+            List<CatalogEntry> fromProject = needed
+                .Select(k => _projectTypes.FirstOrDefault(t => string.Equals(t.TypeKey, k, StringComparison.OrdinalIgnoreCase)))
+                .Where(t => t != null && !string.IsNullOrWhiteSpace(t.Identifier)).Select(t => t!).ToList();
+            if (fromProject.Count == 0)
+                return true; // SaveKit reports the missing types
+
+            string list = string.Join(Environment.NewLine, fromProject.Select(t =>
+                $"  {t.TypeKey}  ({(t.Role == CatalogItemRole.Root ? "station" : "module")}, {t.Identifier})"));
+            if (MessageBox.Show(this,
+                    $"The kit uses types that are not in the catalog yet:{Environment.NewLine}{list}{Environment.NewLine}{Environment.NewLine}" +
+                    "Add them to the catalog types (as found in the project)?",
+                    Title, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                return false;
+            CatalogDatabase.UpsertTypes(db, fromProject);
+            return true;
         }
 
         private sealed class DeviceItem

@@ -71,6 +71,8 @@ namespace TiaOpennessApp.Services
                 }
 
                 string deviceTypeKey = ResolveTypeKey(root.OrderNumber, root.TypeName, report);
+                if (string.IsNullOrEmpty(root.OrderNumber) && CatalogService.IsGsdIdentifier(root.TypeIdentifier))
+                    Console.WriteLine($"  GSD '{device.DeviceName}': no order number, identified by its GSD type → {deviceTypeKey} [{root.TypeIdentifier}]");
                 doc.Devices.Add(new DeviceSpec
                 {
                     DeviceName = device.DeviceName,
@@ -203,8 +205,9 @@ namespace TiaOpennessApp.Services
             }
 
             // Prioritat 2: resolució per MLFB normalitzat.
+            // (an empty order number, e.g. a GSD station identified by its GSD type, matches nothing)
             string normalized = CatalogService.NormalizeMlfb(orderNumber);
-            CatalogEntry? entry = _catalog.FirstOrDefault(e =>
+            CatalogEntry? entry = normalized.Length == 0 ? null : _catalog.FirstOrDefault(e =>
                 CatalogService.NormalizeMlfb(e.Mlfb).Equals(normalized, StringComparison.OrdinalIgnoreCase));
 
             if (entry != null && entry.TypeKey.Length > 0)
@@ -227,6 +230,9 @@ namespace TiaOpennessApp.Services
 
         private string ExtractFirmware(NetworkModuleInfo root)
         {
+            // The device's own firmware (read from TIA) first; the catalog identifier only as a fallback.
+            if (!string.IsNullOrWhiteSpace(root.Firmware))
+                return root.Firmware.Trim();
             if (string.IsNullOrWhiteSpace(root.OrderNumber))
                 return string.Empty;
 
@@ -243,7 +249,8 @@ namespace TiaOpennessApp.Services
                 return string.Empty;
 
             string version = identifier.Substring(slash + 1).Trim();
-            if (version.Length == 0 || (!version.StartsWith("V", StringComparison.OrdinalIgnoreCase) && !char.IsDigit(version[0])))
+            // Only something that looks like a version ("V3.0", "4.2"), not the last part of a GSD id ("16I/16O").
+            if (!System.Text.RegularExpressions.Regex.IsMatch(version, @"^[Vv]?\d+([.,]\d+)*$"))
                 return string.Empty;
             return version;
         }
@@ -267,7 +274,11 @@ namespace TiaOpennessApp.Services
             return map.TryGetValue(device + "|" + moduleName, out string? sanitized) ? sanitized : moduleName;
         }
 
-        private static string SanitizeModuleName(string? name, string typeKey)
+        /// <summary>
+        /// Module name written to the documents: only letters, digits and '_', starting with a letter
+        /// ("4Ports_1" → "M_4Ports_1"). Generation matches it against the TIA item names the same way.
+        /// </summary>
+        public static string SanitizeModuleName(string? name, string typeKey)
         {
             if (string.IsNullOrWhiteSpace(name))
                 name = typeKey;
