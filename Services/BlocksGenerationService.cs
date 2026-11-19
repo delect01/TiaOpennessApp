@@ -127,9 +127,10 @@ namespace TiaOpennessApp.Services
                 try
                 {
                     string filePath = ResolveSourceFile(spec.SourceFile);
-                    Device? device = DevicesAndNetworksService.FindDeviceByName(_project, spec.Device);
+                    Device? device = ResolvePlcDevice(spec.Device, document);
                     if (device == null)
-                        throw new InvalidOperationException($"Dispositiu '{spec.Device}' no trobat al projecte.");
+                        throw new InvalidOperationException($"PLC '{spec.Device}' no trobat al projecte plantilla " +
+                                                            $"(PLCs de la plantilla: {string.Join(", ", PlcDeviceNames())}).");
 
                     PlcSoftware? software = FindPlcSoftware(device);
                     if (software == null)
@@ -162,7 +163,15 @@ namespace TiaOpennessApp.Services
             // multiinstància, InstanceDB→FB). Para quan una passada no avança.
             ImportInPasses(pending.Where(p => IsType(p.Spec)).ToList(), report, options, "UDT");
             ImportInPasses(pending.Where(p => IsTagTable(p.Spec)).ToList(), report, options, "taules de variables");
-            ImportInPasses(pending.Where(p => !IsType(p.Spec) && !IsTagTable(p.Spec) && !IsSafety(p.Spec)).ToList(), report, options, "blocs");
+            var standardImports = pending.Where(p => !IsType(p.Spec) && !IsTagTable(p.Spec) && !IsSafety(p.Spec)).ToList();
+            ImportInPasses(standardImports, report, options, "blocs");
+
+            // Instance DBs are not part of a block package (nor always of a program): the
+            // global instances the imported blocks call (CallInfo/Part + Instance) are created.
+            CreateMissingSingleInstanceDbs(standardImports
+                .Where(p => p.Item.Action == BlockGenerationAction.Imported
+                         || p.Item.Action == BlockGenerationAction.Overridden)
+                .ToList(), safety: false);
             // Blocs F (F_FBD/F_LAD/F_DB): TIA només n'accepta la importació si el
             // programa de seguretat no està protegit amb contrasenya. Si els rebutja,
             // es marquen com a saltats amb el motiu (no com a fallits).
@@ -174,7 +183,7 @@ namespace TiaOpennessApp.Services
             CreateMissingSingleInstanceDbs(safetyImports
                 .Where(p => p.Item.Action == BlockGenerationAction.Imported
                          || p.Item.Action == BlockGenerationAction.Overridden)
-                .ToList());
+                .ToList(), safety: true);
 
             // Sobreescriure el bloc principal F trenca l'enllaç del grup de runtime F
             // ("does not have a valid main safety block"): es torna a crear el grup.
@@ -309,7 +318,7 @@ namespace TiaOpennessApp.Services
         {
             var used = new HashSet<int>(all.Where(b => NumberKind(b) == kind)
                 .Select(b => Safe(() => (int?)b.Number) ?? 0));
-            int n = 100;
+            int n = kind == "OB" ? 123 : 100; // OB numbers: 1 and 123..32767
             while (used.Contains(n) || claimed.Contains(kind + n))
                 n++;
             return n;
@@ -412,6 +421,16 @@ namespace TiaOpennessApp.Services
                                 items.Any(d => string.Equals(d.Spec.Name, p.Spec.Name + "_DB", StringComparison.OrdinalIgnoreCase)));
                             fbName = fb?.Spec.Name;
                         }
+                        if (string.IsNullOrWhiteSpace(fbName))
+                        {
+                            // A program built from block packages has no instance DBs: the main F block is
+                            // then the only imported FB named like TIA names it ("Main_Safety_RTG1").
+                            List<PendingImport> mains = items.Where(p =>
+                                string.Equals(p.Spec.BlockType, "FB", StringComparison.OrdinalIgnoreCase)
+                                && p.Spec.Name.StartsWith("Main_Safety", StringComparison.OrdinalIgnoreCase)).ToList();
+                            if (mains.Count == 1)
+                                fbName = mains[0].Spec.Name;
+                        }
                         if (string.IsNullOrWhiteSpace(dbName) && !string.IsNullOrWhiteSpace(fbName))
                             dbName = fbName + "_DB";
 
@@ -437,6 +456,21 @@ namespace TiaOpennessApp.Services
                         // Per si esborrar el grup s'ha endut els blocs, es tornen a importar.
                         PlcBlock? fbBlock = FindBlock(software, fbName!) ?? Reimport(items, fbName!);
                         PlcBlock? dbBlock = FindBlock(software, dbName!) ?? Reimport(items, dbName!);
+                        if (fbBlock != null && dbBlock == null)
+                        {
+                            // Not in the program (instance DBs are not in block packages): create it next to the FB.
+                            PendingImport? fbItem = items.FirstOrDefault(p => string.Equals(p.Spec.Name, fbName, StringComparison.OrdinalIgnoreCase));
+                            try
+                            {
+                                TargetBlocks(software, fbItem?.Spec.GroupPath ?? string.Empty).CreateInstanceDB(dbName!, true, 1, fbName!);
+                                dbBlock = FindBlock(software, dbName!);
+                                Console.WriteLine($"  DB d'instància F '{dbName}' creat per a {fbName}.");
+                            }
+                            catch (Exception ex)
+                            {
+                                Console.WriteLine($"  (avís seguretat) no s'ha pogut crear '{dbName}': {ShortMessage(ex)}");
+                            }
+                        }
                         if (fbBlock == null || dbBlock == null)
                             throw new InvalidOperationException(
                                 $"no es troba '{(fbBlock == null ? fbName : dbName)}' després d'esborrar el grup");
@@ -485,12 +519,13 @@ namespace TiaOpennessApp.Services
         /// instància global (Part/CallInfo amb &lt;Instance Scope="GlobalVariable"&gt;),
         /// crea el DB d'instància si no existeix al PLC.
         /// </summary>
-        private static void CreateMissingSingleInstanceDbs(List<PendingImport> imported)
+        private static void CreateMissingSingleInstanceDbs(List<PendingImport> imported, bool safety)
         {
+            string warn = safety ? "(avís seguretat)" : "(avís)";
             foreach (var bySoftware in imported.GroupBy(p => p.Software))
             {
                 PlcSoftware software = bySoftware.Key;
-                var calls = new Dictionary<string, (string InstanceOf, string? Version, PendingImport Caller)>(StringComparer.OrdinalIgnoreCase);
+                var calls = new Dictionary<string, (string InstanceOf, string? Version, string? ValueType, PendingImport Caller)>(StringComparer.OrdinalIgnoreCase);
 
                 foreach (PendingImport p in bySoftware.Where(i =>
                              !string.Equals(i.Spec.BlockType, "InstanceDB", StringComparison.OrdinalIgnoreCase)
@@ -498,13 +533,13 @@ namespace TiaOpennessApp.Services
                 {
                     try
                     {
-                        foreach (var (dbName, instanceOf, version) in ReadGlobalInstanceCalls(p.File.FullName))
+                        foreach (var (dbName, instanceOf, version, valueType) in ReadGlobalInstanceCalls(p.File.FullName))
                             if (!calls.ContainsKey(dbName))
-                                calls[dbName] = (instanceOf, version, p);
+                                calls[dbName] = (instanceOf, version, valueType, p);
                     }
                     catch (Exception ex)
                     {
-                        Console.WriteLine($"  (avís seguretat) no s'ha pogut llegir {p.File.Name}: {ShortMessage(ex)}");
+                        Console.WriteLine($"  {warn} no s'ha pogut llegir {p.File.Name}: {ShortMessage(ex)}");
                     }
                 }
 
@@ -516,13 +551,30 @@ namespace TiaOpennessApp.Services
                         continue;
 
                     PendingImport caller = entry.Value.Caller;
-                    // Al mateix grup que el DB d'instància del bloc F (p.ex. 0_SAFETY/3_DB) si n'hi ha.
-                    PendingImport? siblingDb = bySoftware.FirstOrDefault(i =>
-                        string.Equals(i.Spec.BlockType, "InstanceDB", StringComparison.OrdinalIgnoreCase));
-                    string groupPath = (siblingDb ?? caller).Spec.GroupPath ?? string.Empty;
+                    string groupPath = safety
+                        // Al mateix grup que el DB d'instància del bloc F (p.ex. 0_SAFETY/3_DB) si n'hi ha.
+                        ? (bySoftware.FirstOrDefault(i => string.Equals(i.Spec.BlockType, "InstanceDB", StringComparison.OrdinalIgnoreCase))
+                           ?? caller).Spec.GroupPath ?? string.Empty
+                        // Next to the program's DBs of the same top folder (e.g. 1_BASE/4_DB), else next to the caller.
+                        : (DbSibling(bySoftware, caller) ?? caller).Spec.GroupPath ?? string.Empty;
 
                     PlcBlockComposition target = TargetBlocks(software, groupPath);
                     string? error;
+                    if (!safety && !string.IsNullOrEmpty(entry.Value.Version))
+                    {
+                        // Standard system instruction (TON, CTU…): the DB is of its IEC type, written
+                        // exactly as TIA exports it. An unknown instruction is not tried: a wrong
+                        // synthetic DB can make TIA Portal crash.
+                        string? xml = SystemInstanceDbXml(entry.Key, entry.Value.InstanceOf, entry.Value.ValueType);
+                        string? sysError = xml == null
+                            ? $"instruction {entry.Value.InstanceOf} v{entry.Value.Version}: create its instance DB in TIA Portal"
+                            : ImportXml(target, xml);
+                        if (sysError == null)
+                            created++;
+                        else
+                            failures.Add($"{entry.Key} ({entry.Value.InstanceOf}): {sysError}");
+                        continue;
+                    }
                     if (string.IsNullOrEmpty(entry.Value.Version))
                     {
                         try
@@ -535,6 +587,12 @@ namespace TiaOpennessApp.Services
                         catch (Exception ex)
                         {
                             error = ShortMessage(ex);
+                        }
+                        if (!safety)
+                        {
+                            // A project FB that could not be created (e.g. its FB failed to import).
+                            failures.Add($"{entry.Key} ({entry.Value.InstanceOf}): {error}");
+                            continue;
                         }
                     }
                     else
@@ -552,9 +610,9 @@ namespace TiaOpennessApp.Services
                 }
 
                 if (created > 0 || failures.Count > 0)
-                    Console.WriteLine($"  DB d'instància de blocs F: {created} creats, {failures.Count} no creats.");
+                    Console.WriteLine($"  DB d'instància {(safety ? "de blocs F" : "de blocs estàndard")}: {created} creats, {failures.Count} no creats.");
                 foreach (string f in failures.Take(10))
-                    Console.WriteLine($"    (avís seguretat) {f}");
+                    Console.WriteLine($"    {warn} {f}");
                 if (failures.Count > 10)
                     Console.WriteLine($"    ... i {failures.Count - 10} més.");
             }
@@ -564,6 +622,105 @@ namespace TiaOpennessApp.Services
         /// Importa un DB d'instància F generat (sense interfície o amb seccions buides).
         /// Retorna null si ha anat bé, o l'últim error.
         /// </summary>
+        private static PendingImport? DbSibling(IEnumerable<PendingImport> items, PendingImport caller)
+        {
+            string top = SplitGroup(caller.Spec.GroupPath).FirstOrDefault() ?? string.Empty;
+            return items.FirstOrDefault(i =>
+                (string.Equals(i.Spec.BlockType, "GlobalDB", StringComparison.OrdinalIgnoreCase)
+                 || string.Equals(i.Spec.BlockType, "InstanceDB", StringComparison.OrdinalIgnoreCase))
+                && string.Equals(SplitGroup(i.Spec.GroupPath).FirstOrDefault() ?? string.Empty, top, StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>
+        /// SimaticML of the instance DB of a standard IEC timer/counter instruction, as TIA exports it
+        /// (InstanceOfName = OfSystemLibElement = IEC type, full interface); null for other instructions.
+        /// </summary>
+        private static string? SystemInstanceDbXml(string dbName, string instruction, string? valueType)
+        {
+            string type;
+            (string Name, string Datatype, bool Writable)[] members;
+            string remanence;
+            string instr = instruction.ToUpperInvariant();
+            if (instr == "TON" || instr == "TOF" || instr == "TP" || instr == "TONR")
+            {
+                bool lTime = string.Equals(valueType, "LTime", StringComparison.OrdinalIgnoreCase);
+                if (!string.IsNullOrEmpty(valueType) && !lTime && !string.Equals(valueType, "Time", StringComparison.OrdinalIgnoreCase))
+                    return null;
+                string t = lTime ? "LTime" : "Time";
+                type = lTime ? "IEC_LTIMER" : "IEC_TIMER";
+                members = new[] { ("PT", t, true), ("ET", t, false), ("IN", "Bool", true), ("Q", "Bool", false) };
+                remanence = "NonRetain";
+            }
+            else if (instr == "CTU" || instr == "CTD" || instr == "CTUD")
+            {
+                var counters = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["Int"] = "IEC_COUNTER", ["DInt"] = "IEC_DCOUNTER", ["SInt"] = "IEC_SCOUNTER", ["LInt"] = "IEC_LCOUNTER",
+                    ["UInt"] = "IEC_UCOUNTER", ["UDInt"] = "IEC_UDCOUNTER", ["USInt"] = "IEC_USCOUNTER", ["ULInt"] = "IEC_ULCOUNTER",
+                };
+                string v = string.IsNullOrEmpty(valueType) ? "Int" : valueType!;
+                if (!counters.TryGetValue(v, out type!))
+                    return null;
+                v = counters.Keys.First(k => string.Equals(k, v, StringComparison.OrdinalIgnoreCase));
+                members = new[]
+                {
+                    // As TIA exports them: every counter member is writable (unlike the timer's ET/Q).
+                    ("CU", "Bool", true), ("CD", "Bool", true), ("R", "Bool", true), ("LD", "Bool", true),
+                    ("QU", "Bool", true), ("QD", "Bool", true), ("PV", v, true), ("CV", v, true),
+                };
+                remanence = "Retain";
+            }
+            else
+            {
+                return null;
+            }
+
+            string Esc(string s) => System.Security.SecurityElement.Escape(s);
+            var xml = new System.Text.StringBuilder();
+            xml.Append("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<Document>\n  <Engineering version=\"V21\" />\n");
+            xml.Append("  <SW.Blocks.InstanceDB ID=\"0\">\n    <AttributeList>\n      <AutoNumber>true</AutoNumber>\n");
+            xml.Append($"      <InstanceOfName>{type}</InstanceOfName>\n");
+            xml.Append("      <Interface>\n        <Sections xmlns=\"http://www.siemens.com/automation/Openness/SW/Interface/v5\">\n");
+            xml.Append("          <Section Name=\"Static\">\n");
+            foreach (var (name, datatype, writable) in members)
+            {
+                xml.Append($"            <Member Name=\"{name}\" Datatype=\"{datatype}\" Remanence=\"{remanence}\" Accessibility=\"Public\">\n");
+                xml.Append("              <AttributeList>\n");
+                xml.Append("                <BooleanAttribute Name=\"ExternalAccessible\" SystemDefined=\"true\">true</BooleanAttribute>\n");
+                xml.Append("                <BooleanAttribute Name=\"ExternalVisible\" SystemDefined=\"true\">true</BooleanAttribute>\n");
+                xml.Append($"                <BooleanAttribute Name=\"ExternalWritable\" SystemDefined=\"true\">{(writable ? "true" : "false")}</BooleanAttribute>\n");
+                xml.Append("                <BooleanAttribute Name=\"SetPoint\" SystemDefined=\"true\">false</BooleanAttribute>\n");
+                xml.Append("              </AttributeList>\n            </Member>\n");
+            }
+            xml.Append("          </Section>\n        </Sections>\n      </Interface>\n");
+            xml.Append("      <MemoryLayout>Optimized</MemoryLayout>\n");
+            xml.Append($"      <Name>{Esc(dbName)}</Name>\n      <Namespace />\n");
+            xml.Append($"      <OfSystemLibElement>{type}</OfSystemLibElement>\n      <OfSystemLibVersion>1.0</OfSystemLibVersion>\n");
+            xml.Append("      <ProgrammingLanguage>DB</ProgrammingLanguage>\n");
+            xml.Append("    </AttributeList>\n  </SW.Blocks.InstanceDB>\n</Document>\n");
+            return xml.ToString();
+        }
+
+        /// <summary>Imports a generated SimaticML; null if it went well, else the error.</summary>
+        private static string? ImportXml(PlcBlockComposition target, string xml)
+        {
+            string path = Path.Combine(Path.GetTempPath(), $"tia_idb_{Guid.NewGuid():N}.xml");
+            try
+            {
+                File.WriteAllText(path, xml, new System.Text.UTF8Encoding(true));
+                ImportWithRetry(target, new FileInfo(path), ImportOptions.None, true);
+                return null;
+            }
+            catch (Exception ex)
+            {
+                return ShortMessage(ex);
+            }
+            finally
+            {
+                try { File.Delete(path); } catch { }
+            }
+        }
+
         private static string? ImportSyntheticInstanceDb(PlcBlockComposition target, string dbName, string instanceOf, string? version)
         {
             const string emptyInterface =
@@ -621,7 +778,7 @@ namespace TiaOpennessApp.Services
         }
 
         /// <summary>(nom del DB, instrucció/bloc instanciat, versió si és instrucció de llibreria) de les crides amb instància global.</summary>
-        private static IEnumerable<(string DbName, string InstanceOf, string? Version)> ReadGlobalInstanceCalls(string xmlPath)
+        private static IEnumerable<(string DbName, string InstanceOf, string? Version, string? ValueType)> ReadGlobalInstanceCalls(string xmlPath)
         {
             System.Xml.Linq.XDocument doc = System.Xml.Linq.XDocument.Load(xmlPath);
             foreach (System.Xml.Linq.XElement instance in doc.Descendants().Where(e => e.Name.LocalName == "Instance"))
@@ -637,8 +794,11 @@ namespace TiaOpennessApp.Services
                 string? instanceOf = (string?)owner.Attribute("Name");
                 string? dbName = instance.Elements().FirstOrDefault(e => e.Name.LocalName == "Component")
                     ?.Attribute("Name")?.Value;
+                // <TemplateValue Name="value_type">DInt</TemplateValue>: counter/timer data type.
+                string? valueType = owner.Elements().FirstOrDefault(e => e.Name.LocalName == "TemplateValue"
+                    && (string?)e.Attribute("Name") == "value_type")?.Value.Trim();
                 if (!string.IsNullOrWhiteSpace(instanceOf) && !string.IsNullOrWhiteSpace(dbName))
-                    yield return (dbName!, instanceOf!, (string?)owner.Attribute("Version"));
+                    yield return (dbName!, instanceOf!, (string?)owner.Attribute("Version"), valueType);
             }
         }
 
@@ -1082,6 +1242,37 @@ namespace TiaOpennessApp.Services
                 throw new FileNotFoundException($"No existeix el fitxer SimaticML: '{sourceFile}'.");
 
             return fullPath;
+        }
+
+        private readonly Dictionary<string, Device?> _plcByProgramName = new Dictionary<string, Device?>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Stations of the template project that have PLC software.</summary>
+        private List<Device> PlcDevices() =>
+            DevicesAndNetworksService.EnumerateAllDevices(_project).Where(d => FindPlcSoftware(d) != null).ToList();
+
+        private List<string> PlcDeviceNames() => PlcDevices().Select(d => d.Name).ToList();
+
+        /// <summary>
+        /// Station of the template for a PLC name of the program: the one with that name or, when the program
+        /// has a single PLC and the template too, that one (station names often differ, e.g. "PLC" / "AE82").
+        /// </summary>
+        private Device? ResolvePlcDevice(string programDevice, GenerationDocument document)
+        {
+            if (_plcByProgramName.TryGetValue(programDevice, out Device? cached))
+                return cached;
+            Device? device = DevicesAndNetworksService.FindDeviceByName(_project, programDevice);
+            if (device == null)
+            {
+                int programPlcs = document.Blocks.Select(b => b.Device).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+                List<Device> plcs = PlcDevices();
+                if (programPlcs == 1 && plcs.Count == 1)
+                {
+                    device = plcs[0];
+                    Console.WriteLine($"  (avís) La plantilla no té cap PLC '{programDevice}': el programa s'importa al seu únic PLC, '{device.Name}'.");
+                }
+            }
+            _plcByProgramName[programDevice] = device;
+            return device;
         }
 
         private static PlcSoftware? FindPlcSoftware(Device device)
