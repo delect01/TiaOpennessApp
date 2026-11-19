@@ -67,6 +67,7 @@ namespace TiaOpennessApp.Services
         public List<ProgramElement> Elements { get; } = new List<ProgramElement>();
         public Dictionary<string, ProgramElement> Blocks { get; } = new Dictionary<string, ProgramElement>(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, ProgramElement> Types { get; } = new Dictionary<string, ProgramElement>(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, ProgramElement> TagTables { get; } = new Dictionary<string, ProgramElement>(StringComparer.OrdinalIgnoreCase);
         /// <summary>Tag name → tag table.</summary>
         public Dictionary<string, string> Tags { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         /// <summary>Constant name → tag table.</summary>
@@ -83,8 +84,10 @@ namespace TiaOpennessApp.Services
     public sealed class BlockClosure
     {
         public List<ProgramElement> Roots { get; } = new List<ProgramElement>();
-        /// <summary>Package members (roots + FB/FC/UDT dependencies + included global DBs), in program order.</summary>
+        /// <summary>Package members (roots + FB/FC/UDT dependencies + included global DBs and tag tables), in program order.</summary>
         public List<ProgramElement> Members { get; } = new List<ProgramElement>();
+        /// <summary>Every tag table whose tags or constants the members use (included or not).</summary>
+        public SortedSet<string> UsedTagTables { get; } = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         /// <summary>Global DBs used by the members and not included: candidates for the package.</summary>
         public List<ProgramElement> GlobalDbs { get; } = new List<ProgramElement>();
         /// <summary>Instance DBs used by the members: each project creates its own (never in the package).</summary>
@@ -125,6 +128,8 @@ namespace TiaOpennessApp.Services
                     graph.Types[spec.Name] = element;
                 else if (element.Kind == "Block")
                     graph.Blocks[spec.Name] = element;
+                else if (element.Kind == "TagTable")
+                    graph.TagTables[spec.Name] = element;
             }
 
             var raw = new Dictionary<ProgramElement, List<(ReferenceKind Kind, string Name)>>();
@@ -143,7 +148,10 @@ namespace TiaOpennessApp.Services
                 }
 
                 if (element.Kind == "TagTable")
+                {
                     ReadTagTable(xml, element.Name, graph);
+                    raw[element] = ReadTagTableTypes(xml);
+                }
                 else
                     raw[element] = ReadReferences(xml);
             }
@@ -166,12 +174,15 @@ namespace TiaOpennessApp.Services
         /// <summary>
         /// Package of <paramref name="rootNames"/>: FB/FC/UDT dependencies are always members,
         /// global DBs only when named in <paramref name="includeGlobalDbs"/> (their own
-        /// dependencies are then followed too); instance DBs, tags and constants are requirements.
+        /// dependencies are then followed too), tag tables only when named in <paramref name="includeTagTables"/>
+        /// (their tags and constants are then no requirements); instance DBs, other tags and constants are requirements.
         /// </summary>
-        public static BlockClosure Closure(ProgramGraph graph, IEnumerable<string> rootNames, IEnumerable<string>? includeGlobalDbs = null)
+        public static BlockClosure Closure(ProgramGraph graph, IEnumerable<string> rootNames, IEnumerable<string>? includeGlobalDbs = null,
+            IEnumerable<string>? includeTagTables = null)
         {
             var closure = new BlockClosure();
             var include = new HashSet<string>(includeGlobalDbs ?? Enumerable.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+            var includeTables = new HashSet<string>(includeTagTables ?? Enumerable.Empty<string>(), StringComparer.OrdinalIgnoreCase);
             var members = new HashSet<ProgramElement>();
             var globalDbs = new HashSet<ProgramElement>();
             var instanceDbs = new HashSet<ProgramElement>();
@@ -223,11 +234,21 @@ namespace TiaOpennessApp.Services
                                 queue.Enqueue(fb.Target);
                             break;
                         case ReferenceKind.Tag:
-                            closure.Tags[reference.Name] = reference.TagTable ?? string.Empty;
-                            break;
                         case ReferenceKind.Constant:
-                            closure.Constants[reference.Name] = reference.TagTable ?? string.Empty;
+                        {
+                            string table = reference.TagTable ?? string.Empty;
+                            closure.UsedTagTables.Add(table);
+                            if (includeTables.Contains(table) && graph.TagTables.TryGetValue(table, out ProgramElement? tagTable))
+                            {
+                                if (members.Add(tagTable))
+                                    queue.Enqueue(tagTable);
+                            }
+                            else if (reference.Kind == ReferenceKind.Tag)
+                                closure.Tags[reference.Name] = table;
+                            else
+                                closure.Constants[reference.Name] = table;
                             break;
+                        }
                         case ReferenceKind.SystemConstant:
                             closure.SystemConstants.Add(reference.Name);
                             break;
@@ -249,6 +270,13 @@ namespace TiaOpennessApp.Services
                     throw new ArgumentException($"'{name}' is not a global DB of PLC {graph.Device}.");
                 if (!members.Contains(db))
                     throw new ArgumentException($"Global DB '{name}' is not used by the package.");
+            }
+            foreach (string name in includeTables)
+            {
+                if (!graph.TagTables.TryGetValue(name, out ProgramElement? table))
+                    throw new ArgumentException($"'{name}' is not a tag table of PLC {graph.Device}.");
+                if (!members.Contains(table))
+                    throw new ArgumentException($"Tag table '{name}' is not used by the package.");
             }
 
             // Program order = the order generation imports them in.
@@ -315,6 +343,16 @@ namespace TiaOpennessApp.Services
                     foreach (Match m in QuotedName.Matches(datatype.Value))
                         refs.Add((ReferenceKind.DataType, m.Groups[1].Value));
             }
+            return refs;
+        }
+
+        /// <summary>PLC data types of the tags of a table (<c>&lt;DataTypeName&gt;"UDT"&lt;/DataTypeName&gt;</c>).</summary>
+        private static List<(ReferenceKind, string)> ReadTagTableTypes(XDocument xml)
+        {
+            var refs = new List<(ReferenceKind, string)>();
+            foreach (XElement e in xml.Descendants().Where(e => e.Name.LocalName == "DataTypeName"))
+                foreach (Match m in QuotedName.Matches(e.Value))
+                    refs.Add((ReferenceKind.DataType, m.Groups[1].Value));
             return refs;
         }
 

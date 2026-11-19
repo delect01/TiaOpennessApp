@@ -19,6 +19,7 @@ namespace Tiao.Admin
         private ProgramGraph? _graph;
         private List<BlockItem> _allBlocks = new();
         private readonly HashSet<string> _includedDbs = new(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _includedTables = new(StringComparer.OrdinalIgnoreCase);
         private BlockClosure? _closure;
         private bool _loading;
 
@@ -41,6 +42,8 @@ namespace Tiao.Admin
                 VersionBox.Text = BlockPackageService.NextVersion(existing.Version);
                 foreach (BlockPackageMember m in existing.Members.Where(m => m.Role == BlockPackageRoles.GlobalDb))
                     _includedDbs.Add(m.Name);
+                foreach (BlockPackageMember m in existing.Members.Where(m => m.Role == BlockPackageRoles.TagTable))
+                    _includedTables.Add(m.Name);
 
                 string? project = projects.FirstOrDefault(p => string.Equals(
                     Path.GetFullPath(TiaoPaths.ProgramProjectDir(p)).TrimEnd('\\'),
@@ -174,7 +177,8 @@ namespace Tiao.Admin
         {
             if ((sender as CheckBox)?.DataContext is DbItem db)
             {
-                if (db.Included) _includedDbs.Add(db.Name); else _includedDbs.Remove(db.Name);
+                HashSet<string> set = db.IsTagTable ? _includedTables : _includedDbs;
+                if (db.Included) set.Add(db.Name); else set.Remove(db.Name);
                 UpdatePreview();
             }
         }
@@ -194,9 +198,13 @@ namespace Tiao.Admin
             BlockClosure closure;
             try
             {
-                // Only DBs the package really uses can be included.
+                // Only DBs and tag tables the package really uses can be included.
                 var usable = new HashSet<string>(BlockDependencyService.Closure(_graph, roots).GlobalDbs.Select(d => d.Name), StringComparer.OrdinalIgnoreCase);
-                closure = BlockDependencyService.Closure(_graph, roots, _includedDbs.Where(usable.Contains));
+                List<string> dbs = _includedDbs.Where(usable.Contains).ToList();
+                // Tables used with these DBs (including a table only adds PLC data types, never more tags).
+                SortedSet<string> usedTables = BlockDependencyService.Closure(_graph, roots, dbs).UsedTagTables;
+                closure = BlockDependencyService.Closure(_graph, roots, dbs,
+                    _includedTables.Where(t => usedTables.Contains(t) && _graph.TagTables.ContainsKey(t)));
             }
             catch (ArgumentException ex)
             {
@@ -210,7 +218,10 @@ namespace Tiao.Admin
                 .Concat(closure.GlobalDbs.Select(d => d.Name))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
-                .Select(n => new DbItem(n, _includedDbs.Contains(n)))
+                .Select(n => new DbItem(n, false, _includedDbs.Contains(n)))
+                .Concat(closure.UsedTagTables
+                    .Where(t => _graph.TagTables.ContainsKey(t))
+                    .Select(t => new DbItem(t, true, _includedTables.Contains(t))))
                 .ToList();
             PreviewBox.Text = Describe(closure);
             CreateButton.IsEnabled = true;
@@ -221,7 +232,7 @@ namespace Tiao.Admin
             var lines = new List<string> { $"Members ({c.Members.Count}):" };
             lines.AddRange(c.Members.Select(m => $"  {(c.Roots.Contains(m) ? "ROOT" : "    ")} {m.Label,-42} {m.Spec.GroupPath}"));
             lines.Add(string.Empty);
-            lines.Add("Requirements (the project must provide them):");
+            lines.Add("Requirements (the project must provide them; instance DBs are created by generation):");
             if (c.GlobalDbs.Count > 0)
                 lines.Add($"  Global DBs: {string.Join(", ", c.GlobalDbs.Select(d => d.Name))}");
             if (c.InstanceDbs.Count > 0)
@@ -273,7 +284,8 @@ namespace Tiao.Admin
 
                 BlockPackageDraft draft = BlockPackageService.FromProgram(_content, _graph.Device, Roots(),
                     _closure.Members.Where(m => m.BlockType == "GlobalDB" && !_closure.Roots.Contains(m)).Select(m => m.Name).ToList(),
-                    id, NameBox.Text, VersionBox.Text, DescriptionBox.Text);
+                    id, NameBox.Text, VersionBox.Text, DescriptionBox.Text,
+                    _closure.Members.Where(m => m.Kind == "TagTable").Select(m => m.Name).ToList());
                 BlockPackageService.Save(_sourceDb, draft);
                 if (draft.Warnings.Count > 0)
                     MessageBox.Show(this, string.Join(Environment.NewLine, draft.Warnings), "Package saved with warnings",
@@ -301,15 +313,19 @@ namespace Tiao.Admin
             public override string ToString() => Display;
         }
 
+        /// <summary>Global DB or tag table the administrator can include.</summary>
         private sealed class DbItem
         {
-            public DbItem(string name, bool included)
+            public DbItem(string name, bool isTagTable, bool included)
             {
                 Name = name;
+                IsTagTable = isTagTable;
                 Included = included;
             }
 
             public string Name { get; }
+            public bool IsTagTable { get; }
+            public string Display => (IsTagTable ? "Tag table  " : "Global DB  ") + Name;
             public bool Included { get; set; }
         }
     }

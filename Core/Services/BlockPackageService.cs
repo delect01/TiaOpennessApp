@@ -37,7 +37,8 @@ namespace TiaOpennessApp.Services
 
         /// <summary>Builds the package of <paramref name="roots"/> (no files written).</summary>
         public static BlockPackageDraft FromProgram(ProgramDbContent content, string device, IReadOnlyList<string> roots,
-            IReadOnlyList<string> includeGlobalDbs, string id, string name, string version, string description)
+            IReadOnlyList<string> includeGlobalDbs, string id, string name, string version, string description,
+            IReadOnlyList<string>? includeTagTables = null)
         {
             if (!IsValidId(id))
                 throw new ArgumentException($"Package id '{id}' is not valid (letters, digits, '_', '-', '.'; at most 64).");
@@ -45,7 +46,7 @@ namespace TiaOpennessApp.Services
                 throw new ArgumentException("Choose at least one root block.");
 
             ProgramGraph graph = BlockDependencyService.Load(content, device);
-            BlockClosure closure = BlockDependencyService.Closure(graph, roots, includeGlobalDbs);
+            BlockClosure closure = BlockDependencyService.Closure(graph, roots, includeGlobalDbs, includeTagTables);
             var draft = new BlockPackageDraft { Closure = closure, ProgramDir = content.ProgramDir };
             BlockPackageDefinition package = draft.Package;
             package.Id = id.Trim();
@@ -61,6 +62,11 @@ namespace TiaOpennessApp.Services
             {
                 if (m.BlockType == "OB")
                     draft.Warnings.Add($"{m.Label} is an organization block: it is imported as is and may clash with the project's OBs.");
+                if (m.Kind == "TagTable")
+                {
+                    int tags = graph.Tags.Count(t => string.Equals(t.Value, m.Name, StringComparison.OrdinalIgnoreCase));
+                    draft.Warnings.Add($"Tag table '{m.Name}' is included whole ({tags} tag(s)): its addresses must be free in the projects that use the package.");
+                }
                 string file = Path.Combine(content.ProgramDir, m.Spec.SourceFile.Replace('/', Path.DirectorySeparatorChar));
                 if (!File.Exists(file))
                     throw new FileNotFoundException($"XML of {m.Label} not found: {file}", file);
@@ -80,6 +86,7 @@ namespace TiaOpennessApp.Services
                     Sha256 = ProgramDbService.Sha256(file),
                     Role = closure.Roots.Contains(m) ? BlockPackageRoles.Root
                          : m.BlockType == "GlobalDB" ? BlockPackageRoles.GlobalDb
+                         : m.Kind == "TagTable" ? BlockPackageRoles.TagTable
                          : BlockPackageRoles.Dependency,
                 });
             }

@@ -30,9 +30,9 @@ namespace TiaOpennessApp.Models.Catalog
     /// <summary>One block or PLC data type of a package, in import order.</summary>
     public sealed class BlockPackageMember
     {
-        /// <summary>Block or Type.</summary>
+        /// <summary>Block, Type or TagTable.</summary>
         public string Kind { get; set; } = "Block";
-        /// <summary>FB, FC, OB, GlobalDB or UDT.</summary>
+        /// <summary>FB, FC, OB, GlobalDB, UDT or TagTable.</summary>
         public string BlockType { get; set; } = string.Empty;
         public string Name { get; set; } = string.Empty;
         /// <summary>Folder of the block in the source program (e.g. "9_EQC_LIBRARIES/1_BASIC/1_FB").</summary>
@@ -46,7 +46,7 @@ namespace TiaOpennessApp.Models.Catalog
         /// <summary>XML file inside the package folder, '/'-separated (e.g. "blocks/1_FB/FB_CP.xml").</summary>
         public string File { get; set; } = string.Empty;
         public string Sha256 { get; set; } = string.Empty;
-        /// <summary>Root, Dependency or GlobalDb.</summary>
+        /// <summary>Root, Dependency, GlobalDb or TagTable.</summary>
         public string Role { get; set; } = BlockPackageRoles.Dependency;
     }
 
@@ -55,6 +55,8 @@ namespace TiaOpennessApp.Models.Catalog
         public const string Root = "Root";
         public const string Dependency = "Dependency";
         public const string GlobalDb = "GlobalDb";
+        /// <summary>Tag table chosen by the administrator (included whole).</summary>
+        public const string TagTable = "TagTable";
     }
 
     /// <summary>What the package uses but does not contain: the target project must provide it.</summary>

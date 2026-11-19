@@ -886,7 +886,7 @@ TiaOpennessApp --csv-to-program <directoriCsv> <P|carpetaPrograma>
 ### Dependències de blocs (catàleg de blocs, ROADMAP B1)
 
 ```
-TiaOpennessApp --block-deps <P|ProgramBlocks.db> <bloc>[,<bloc>...] [--device=<PLC>] [--with-db=<DB>[,<DB>...]] [--tree]
+TiaOpennessApp --block-deps <P|ProgramBlocks.db> <bloc>[,<bloc>...] [--device=<PLC>] [--with-db=<DB>[,<DB>...]] [--with-tags=<taula>[,<taula>...]] [--tree]
 ```
 
 Llegeix els XML de `<P>\Program\` (no cal TIA) i mostra el **paquet** que formarien els
@@ -894,8 +894,12 @@ blocs arrel: els FB, FC i UDT que necessiten (crides, tipus de les variables,
 multiinstàncies), més els requisits que no hi entren:
 
 - **DB globals** que fan servir: requisit, o membres del paquet amb `--with-db`.
-- **DB d'instància**: cada projecte crea els seus (s'hi afegeix el FB).
-- **Tags i constants** de les taules de variables, amb la taula de cada un.
+- **DB d'instància**: no entren al paquet (s'hi afegeix el FB); la generació del
+  programa els crea.
+- **Tags i constants** de les taules de variables, amb la taula de cada un: requisit,
+  o la **taula sencera** com a membre del paquet amb `--with-tags` (per taula; els UDT
+  dels seus tags també hi entren). Els noms amb espais van entre cometes:
+  `"--with-tags=Marcas Standar S7-1515"`.
 - **Constants de sistema** (identificadors de hardware, p. ex. `MC120~UM1_PD`) i
   **DB d'instància d'instruccions de sistema** (ESTOP1, ACK_GL…), que crea TIA.
 
@@ -905,7 +909,7 @@ multiinstàncies), més els requisits que no hi entren:
 ### Paquets de blocs al catàleg (ROADMAP B2)
 
 ```
-TiaOpennessApp --block-package-add <catalogSource.db> <P|ProgramBlocks.db> <bloc>[,<bloc>...] --id=<id> [--name="..."] [--version=<v>] [--description="..."] [--device=<PLC>] [--with-db=<DB>[,<DB>...]]
+TiaOpennessApp --block-package-add <catalogSource.db> <P|ProgramBlocks.db> <bloc>[,<bloc>...] --id=<id> [--name="..."] [--version=<v>] [--description="..."] [--device=<PLC>] [--with-db=<DB>[,<DB>...]] [--with-tags=<taula>[,<taula>...]]
 TiaOpennessApp --block-package-list <catalogSource.db|carpetaCatàlegAprovat> [--public-key=<fitxer>] [--details]
 TiaOpennessApp --block-package-delete <catalogSource.db> <id>
 ```
@@ -915,6 +919,9 @@ TiaOpennessApp --block-package-delete <catalogSource.db> <id>
   `<font>.files\block-packages\<id>\`. Si l'id ja existeix, en fa una **versió nova**
   (per defecte la versió següent, p. ex. 1.0 → 1.1) i manté el nom i la descripció si no
   es tornen a donar. S'atura si algun XML del programa falta o s'ha modificat.
+- Una taula de variables inclosa (`--with-tags`) hi va sencera, amb les seves adreces:
+  en afegir el paquet a un projecte (`--add-block-package`), un `WARN` avisa dels tags
+  que ja són a una altra taula del programa (TIA els refusaria).
 - En publicar (`--catalog-publish` o la pestanya Publish), els XML dels paquets entren
   al paquet signat: un XML modificat fa que el catàleg deixi de ser vàlid. També es
   comprova que cada paquet tingui exactament els seus XML amb el SHA-256 desat.

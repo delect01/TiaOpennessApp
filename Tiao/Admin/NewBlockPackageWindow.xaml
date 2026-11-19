@@ -12,7 +12,7 @@
         </Grid.RowDefinitions>
 
         <TextBlock Grid.Row="0" TextWrapping="Wrap" Margin="0,0,0,6"
-                   Text="Choose the root blocks of a project's program (extracted with Program › Extract). The FBs, FCs and PLC data types they need are added automatically; tick the global DBs that belong in the package. Instance DBs are created by each project." />
+                   Text="Choose the root blocks of a project's program (extracted with Program › Extract). The FBs, FCs and PLC data types they need are added automatically; tick the global DBs and tag tables that belong in the package (a tag table is included whole). Instance DBs are created when the program is generated." />
 
         <DockPanel Grid.Row="1" Margin="0,0,0,6">
             <TextBlock Text="Program" VerticalAlignment="Center" Margin="0,0,6,0" />
@@ -37,13 +37,13 @@
             </DockPanel>
 
             <DockPanel Grid.Column="2">
-                <TextBlock DockPanel.Dock="Top" Text="Global DBs used by the package (ticked = included)" Style="{StaticResource SectionHeader}" Margin="0,0,0,4" />
+                <TextBlock DockPanel.Dock="Top" Text="Global DBs and tag tables used by the package (ticked = included)" Style="{StaticResource SectionHeader}" Margin="0,0,0,4" />
                 <ListBox DockPanel.Dock="Top" x:Name="DbList" MaxHeight="130" Margin="0,0,0,6">
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <!-- TextBlock content: a plain string would turn '_' into an access key -->
                             <CheckBox IsChecked="{Binding Included}" Click="DbCheck_Click">
-                                <TextBlock Text="{Binding Name}" />
+                                <TextBlock Text="{Binding Display}" />
                             </CheckBox>
                         </DataTemplate>
                     </ListBox.ItemTemplate>

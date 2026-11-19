@@ -666,13 +666,26 @@ PLC tags and global DBs used by a package are listed as **external requirements*
   texts), re-run → Unchanged; AE_SYSTEM_FLT → 3 real conflicts (other library version), with
   `--replace` OK; new program with `--group`; FB4 taken → FB5 in the XML; CSV round trip keeps
   origins, a changed FC loses it.
+- [x] Generation creates the missing global instance DBs of the imported blocks (2026-11-19): project
+      FBs via `CreateInstanceDB`; TON/TOF/TP/TONR/CTU/CTD/CTUD as `IEC_TIMER`/`IEC_xCOUNTER` DBs
+      written exactly as TIA exports them (a wrong synthetic system DB makes TIA Portal crash); other
+      system instructions (e.g. GETIO) reported. Program → template's only PLC when the names differ.
+      Checked on the TEMPLATE hardware: 135 + 32 (F) DBs created, compile errors 9239 → 1971 (tags).
+- [x] Tag tables in packages (user decision 2026-11-19): the administrator ticks, per table, the tag
+      tables that go into the package (whole table; PLC data types of its tags follow). CLI
+      `--with-tags=<table>[,…]` on `--block-deps`/`--block-package-add`; "New block package" lists
+      global DBs and tag tables. Adding a package warns about tags already in another table of the
+      program (TIA refuses duplicates). Tables not included stay requirements.
 - **Gate:** package added to a template program, generated in TIA and compiles.
 
 #### B4 - Later
 - Program editor (instances per device, calls in OBs); kits that bring their block package.
 
 ### Decisions (user, 2026-11-17)
-- **Instance DBs are not in the package**: each project creates its own from the FB.
+- **Instance DBs are not in the package**: each project creates its own from the FB (program
+  generation does it, 2026-11-19).
+- **Tag tables** (2026-11-19): like global DBs, the administrator chooses per table whether it goes
+  into the package (whole) or stays a requirement.
 - **Global DBs** the package reads/writes: the administrator chooses, per DB, whether it goes into
   the package or stays an external requirement.
 - **Block numbers**: the original number is kept when free; on a conflict the block is imported with

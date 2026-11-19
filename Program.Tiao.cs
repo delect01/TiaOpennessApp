@@ -123,16 +123,19 @@ namespace TiaOpennessApp
 
                 case "--block-deps":
                     if (positional.Length < 2)
-                        return Usage("--block-deps <P|ProgramBlocks.db> <block>[,<block>...] [--device=<PLC>] [--with-db=<DB>[,<DB>...]] [--tree]");
-                    BlockDeps(positional[0], SplitList(positional[1]), Option("device"), SplitList(Option("with-db")), Flag("tree"));
+                        return Usage("--block-deps <P|ProgramBlocks.db> <block>[,<block>...] [--device=<PLC>] [--with-db=<DB>[,<DB>...]] " +
+                                     "[--with-tags=<table>[,<table>...]] [--tree]");
+                    BlockDeps(positional[0], SplitList(positional[1]), Option("device"), SplitList(Option("with-db")),
+                        SplitList(Option("with-tags")), Flag("tree"));
                     return true;
 
                 case "--block-package-add":
                     if (positional.Length < 3 || Option("id") == null)
                         return Usage("--block-package-add <catalogSource.db> <P|ProgramBlocks.db> <block>[,<block>...] --id=<id> " +
-                                     "[--name=\"...\"] [--version=<v>] [--description=\"...\"] [--device=<PLC>] [--with-db=<DB>[,<DB>...]]");
+                                     "[--name=\"...\"] [--version=<v>] [--description=\"...\"] [--device=<PLC>] [--with-db=<DB>[,<DB>...]] " +
+                                     "[--with-tags=<table>[,<table>...]]");
                     BlockPackageAdd(positional[0], positional[1], SplitList(positional[2]), Option("id")!, Option("name"),
-                        Option("version"), Option("description"), Option("device"), SplitList(Option("with-db")));
+                        Option("version"), Option("description"), Option("device"), SplitList(Option("with-db")), SplitList(Option("with-tags")));
                     return true;
 
                 case "--block-package-list":
@@ -186,10 +189,10 @@ namespace TiaOpennessApp
             Console.WriteLine("  --extract-program <project.ap21> [--name=<P>] [--device=<PLC>]");
             Console.WriteLine("  --generate-program <P> <template.ap21> <targetDir> [name] [--override] [--no-compile] [--force]");
             Console.WriteLine("  --program-info <P>   --program-to-csv <P> [dir]   --csv-to-program <dir> <P>");
-            Console.WriteLine("  --block-deps <P> <block>[,<block>...] [--device=<PLC>] [--with-db=<DB>,...] [--tree]");
+            Console.WriteLine("  --block-deps <P> <block>[,<block>...] [--device=<PLC>] [--with-db=<DB>,...] [--with-tags=<table>,...] [--tree]");
             Console.WriteLine("Catalog:");
             Console.WriteLine("  --extract-catalog <project.ap21> [<C>|db]   --catalog-publish   --catalog-verify   --kit-list ...");
-            Console.WriteLine("  --block-package-add <source.db> <P> <block>[,...] --id=<id> [--with-db=...]   --block-package-list <source.db|catalog>");
+            Console.WriteLine("  --block-package-add <source.db> <P> <block>[,...] --id=<id> [--with-db=...] [--with-tags=...]   --block-package-list <source.db|catalog>");
             Console.WriteLine("  --block-package-delete <source.db> <id>");
             Console.WriteLine("  --add-block-package <P> <packageId> [--catalog=<root>] [--device=<PLC>] [--group=<folder>] [--replace] [--dry-run]");
             Console.WriteLine("Projects in TIA:");
@@ -560,7 +563,7 @@ namespace TiaOpennessApp
                 .Select(s => s.Trim()).Where(s => s.Length > 0).ToList();
 
         /// <summary>Dependencies of a set of root blocks: the block package they would form (ROADMAP B1).</summary>
-        private static void BlockDeps(string projectOrPath, List<string> roots, string? device, List<string> withDbs, bool tree)
+        private static void BlockDeps(string projectOrPath, List<string> roots, string? device, List<string> withDbs, List<string> withTags, bool tree)
         {
             if (!TryReadProgram(projectOrPath, out ProgramDbContent content))
                 return;
@@ -574,7 +577,7 @@ namespace TiaOpennessApp
             }
 
             ProgramGraph graph = BlockDependencyService.Load(content, plc);
-            BlockClosure closure = BlockDependencyService.Closure(graph, roots, withDbs);
+            BlockClosure closure = BlockDependencyService.Closure(graph, roots, withDbs, withTags);
             Console.WriteLine($"Program: {content.ProgramDir}   PLC {graph.Device}");
             Console.WriteLine($"Roots:   {string.Join(", ", closure.Roots.Select(r => r.Label))}");
 
@@ -601,7 +604,13 @@ namespace TiaOpennessApp
                 string? fb = db.References.FirstOrDefault(r => r.Kind == ReferenceKind.InstanceOf)?.Name;
                 Console.WriteLine($"  {db.Name}{(fb == null ? "" : "  (instance of " + fb + ")")}");
             }
-            Console.WriteLine($"PLC tags used ({closure.Tags.Count}):");
+            List<string> tablesNotIncluded = closure.UsedTagTables
+                .Where(t => !closure.Members.Any(m => m.Kind == "TagTable" && string.Equals(m.Name, t, StringComparison.OrdinalIgnoreCase)))
+                .ToList();
+            Console.WriteLine($"Tag tables used, not included ({tablesNotIncluded.Count}){(tablesNotIncluded.Count > 0 ? ": add with --with-tags=<table> or keep as requirement" : "")}:");
+            foreach (string table in tablesNotIncluded)
+                Console.WriteLine($"  {table}");
+            Console.WriteLine($"PLC tags used, not included ({closure.Tags.Count}):");
             foreach (IGrouping<string, KeyValuePair<string, string>> table in closure.Tags.GroupBy(t => t.Value))
                 Console.WriteLine($"  {table.Key}: {string.Join(", ", table.Select(t => t.Key))}");
             if (closure.Constants.Count > 0)
@@ -625,7 +634,7 @@ namespace TiaOpennessApp
         }
 
         private static void BlockPackageAdd(string sourceDb, string projectOrPath, List<string> roots, string id, string? name,
-            string? version, string? description, string? device, List<string> withDbs)
+            string? version, string? description, string? device, List<string> withDbs, List<string> withTags)
         {
             if (!File.Exists(sourceDb))
             {
@@ -661,7 +670,8 @@ namespace TiaOpennessApp
             BlockPackageDraft draft = BlockPackageService.FromProgram(content, plc, roots, withDbs, id,
                 name ?? existing?.Name ?? string.Empty,
                 version ?? BlockPackageService.NextVersion(existingVersion),
-                description ?? existing?.Description ?? string.Empty);
+                description ?? existing?.Description ?? string.Empty,
+                withTags);
             BlockPackageService.Save(sourceDb, draft);
             BlockPackageDefinition p = draft.Package;
             Console.WriteLine($"Block package '{p.Id}' v{p.Version} {(existingVersion == null ? "added to" : $"replaces v{existingVersion} in")} {Path.GetFullPath(sourceDb)}");

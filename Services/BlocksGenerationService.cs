@@ -190,6 +190,9 @@ namespace TiaOpennessApp.Services
             RepairRuntimeGroups(safetyImports
                 .Where(p => p.Item.Action == BlockGenerationAction.Imported
                          || p.Item.Action == BlockGenerationAction.Overridden)
+                .ToList(),
+                pending.Where(p => p.Item.Action == BlockGenerationAction.Imported
+                                || p.Item.Action == BlockGenerationAction.Overridden)
                 .ToList());
 
             // Els accessos absoluts (P#DB1.DBX0.0, %DB5.DBW2...) depenen del número del
@@ -371,7 +374,7 @@ namespace TiaOpennessApp.Services
         /// així que l'única manera de reassignar-lo és esborrar i crear el grup,
         /// conservant-ne els temps de cicle i els blocs pre/post.
         /// </summary>
-        private void RepairRuntimeGroups(List<PendingImport> imported)
+        private void RepairRuntimeGroups(List<PendingImport> imported, List<PendingImport> allImported)
         {
             foreach (var bySoftware in imported.GroupBy(p => p.Software))
             {
@@ -430,6 +433,17 @@ namespace TiaOpennessApp.Services
                                 && p.Spec.Name.StartsWith("Main_Safety", StringComparison.OrdinalIgnoreCase)).ToList();
                             if (mains.Count == 1)
                                 fbName = mains[0].Spec.Name;
+                        }
+                        if (!string.IsNullOrWhiteSpace(fbName)
+                            && !items.Any(p => string.Equals(p.Spec.Name, dbName, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            // The DB is not in the program (block packages have no instance DBs): use the
+                            // name the imported code reads ("Main_Safety_RTG1_DB_1".PE_x), not the template's.
+                            List<string> used = ReferencedGlobalNames(allImported)
+                                .Where(n => n.StartsWith(fbName + "_DB", StringComparison.OrdinalIgnoreCase))
+                                .ToList();
+                            if (used.Count == 1)
+                                dbName = used[0];
                         }
                         if (string.IsNullOrWhiteSpace(dbName) && !string.IsNullOrWhiteSpace(fbName))
                             dbName = fbName + "_DB";
@@ -800,6 +814,31 @@ namespace TiaOpennessApp.Services
                 if (!string.IsNullOrWhiteSpace(instanceOf) && !string.IsNullOrWhiteSpace(dbName))
                     yield return (dbName!, instanceOf!, (string?)owner.Attribute("Version"), valueType);
             }
+        }
+
+        /// <summary>First symbol component of every global access/instance of the given blocks' XML (DB or tag names).</summary>
+        private static HashSet<string> ReferencedGlobalNames(IEnumerable<PendingImport> items)
+        {
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (PendingImport p in items.Where(i => !IsType(i.Spec) && !IsTagTable(i.Spec)))
+            {
+                try
+                {
+                    foreach (System.Xml.Linq.XElement e in System.Xml.Linq.XDocument.Load(p.File.FullName).Descendants()
+                                 .Where(e => (e.Name.LocalName == "Access" || e.Name.LocalName == "Instance")
+                                             && (string?)e.Attribute("Scope") == "GlobalVariable"))
+                    {
+                        string? name = (string?)e.Descendants().FirstOrDefault(c => c.Name.LocalName == "Component")?.Attribute("Name");
+                        if (!string.IsNullOrEmpty(name))
+                            names.Add(name!);
+                    }
+                }
+                catch (Exception ex) when (ex is IOException || ex is System.Xml.XmlException)
+                {
+                    // unreadable XML: already reported by the import
+                }
+            }
+            return names;
         }
 
         private PlcBlock? Reimport(List<PendingImport> items, string name)

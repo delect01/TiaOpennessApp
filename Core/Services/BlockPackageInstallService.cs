@@ -39,7 +39,9 @@ namespace TiaOpennessApp.Services
         /// <summary>The block already in the program, if any.</summary>
         public BlockSpec? Existing { get; set; }
         public string Note { get; set; } = string.Empty;
-        public string Label => Member.Kind == "Type" ? $"UDT {Member.Name}" : $"{Member.BlockType} {Member.Name}";
+        public string Label => Member.Kind == "Type" ? $"UDT {Member.Name}"
+            : Member.Kind == "TagTable" ? $"TagTable {Member.Name}"
+            : $"{Member.BlockType} {Member.Name}";
     }
 
     /// <summary>Result of <see cref="BlockPackageInstallService.Plan"/>: nothing is written until <see cref="BlockPackageInstallService.Apply"/>.</summary>
@@ -385,7 +387,8 @@ namespace TiaOpennessApp.Services
             foreach (BlockPackageInstanceDb db in req.InstanceDbs.Where(d => !names.Contains(d.Name)))
                 plan.Requirements.Add($"Instance DB {db.Name} of {db.Of} is not in the program: generation creates it.");
 
-            if (req.Tags.Count > 0 || req.Constants.Count > 0)
+            List<PackageInstallItem> newTables = plan.Items.Where(i => i.Action == PackageItemAction.Add && i.Member.Kind == "TagTable").ToList();
+            if (req.Tags.Count > 0 || req.Constants.Count > 0 || newTables.Count > 0)
             {
                 ProgramGraph? graph = null;
                 if (content != null && existing.Count > 0)
@@ -393,6 +396,19 @@ namespace TiaOpennessApp.Services
                     try { graph = BlockDependencyService.Load(content, plan.Device); }
                     catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is ArgumentException) { graph = null; }
                 }
+                // A tag of a new table that another table of the program already has: TIA refuses the import.
+                if (graph != null)
+                    foreach (PackageInstallItem table in newTables)
+                    {
+                        string file = Path.Combine(plan.PackageFolder, table.Member.File.Replace('/', Path.DirectorySeparatorChar));
+                        List<string> clashes = TagNames(file)
+                            .Where(t => graph.Tags.ContainsKey(t) || graph.Constants.ContainsKey(t))
+                            .Select(t => $"{t} ({(graph.Tags.TryGetValue(t, out string? tt) ? tt : graph.Constants[t])})")
+                            .ToList();
+                        if (clashes.Count > 0)
+                            plan.Warnings.Add($"{table.Label}: {clashes.Count} tag(s) already in other tables of the program, " +
+                                              $"TIA will refuse them: {string.Join(", ", clashes.Take(8))}{(clashes.Count > 8 ? ", …" : string.Empty)}.");
+                    }
                 foreach (BlockPackageTag tag in req.Tags.Where(t => graph == null || !graph.Tags.ContainsKey(t.Name)))
                     plan.Requirements.Add($"PLC tag {tag.Name} (table {tag.Table} in the source) is not in the program.");
                 foreach (BlockPackageTag c in req.Constants.Where(t => graph == null || !graph.Constants.ContainsKey(t.Name)))
@@ -402,11 +418,30 @@ namespace TiaOpennessApp.Services
                 plan.Requirements.Add($"Hardware identifiers used (from the hardware configuration): {string.Join(", ", req.SystemConstants)}.");
         }
 
+        /// <summary>Names of the tags and user constants of a tag table XML (none if it cannot be read).</summary>
+        private static List<string> TagNames(string file)
+        {
+            try
+            {
+                return XDocument.Load(file).Descendants()
+                    .Where(e => e.Name.LocalName == "SW.Tags.PlcTag" || e.Name.LocalName == "SW.Tags.PlcUserConstant")
+                    .Select(e => e.Elements().FirstOrDefault(c => c.Name.LocalName == "AttributeList")
+                        ?.Elements().FirstOrDefault(c => c.Name.LocalName == "Name")?.Value)
+                    .Where(n => !string.IsNullOrWhiteSpace(n))
+                    .Select(n => n!)
+                    .ToList();
+            }
+            catch (Exception ex) when (ex is IOException || ex is XmlException || ex is UnauthorizedAccessException)
+            {
+                return new List<string>();
+            }
+        }
+
         /// <summary>blocks/&lt;srcPLC&gt;/rest → blocks/&lt;PLC&gt;/[prefix/]rest.</summary>
         internal static string TargetFile(BlockPackageMember m, string device, string prefix)
         {
             string[] parts = m.File.Replace('\\', '/').Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
-            string folder = parts.Length > 2 ? parts[0] : (m.Kind == "Type" ? "types" : "blocks");
+            string folder = parts.Length > 2 ? parts[0] : (m.Kind == "Type" ? "types" : m.Kind == "TagTable" ? "tags" : "blocks");
             IEnumerable<string> rest = parts.Length > 2 ? parts.Skip(2) : parts.Skip(parts.Length - 1);
             var all = new List<string> { folder, device };
             if (prefix.Length > 0)
