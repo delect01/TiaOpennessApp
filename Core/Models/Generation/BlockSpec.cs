@@ -48,5 +48,17 @@ namespace TiaOpennessApp.Models.Generation
         /// <c>blocks/CPU21/Group/MyBlock.xml</c>. Sempre es desa amb '/'.
         /// </summary>
         public string SourceFile { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Approved block package the block comes from (ROADMAP B3), empty if none. Only stored in
+        /// ProgramBlocks.db (not in Blocks.csv).
+        /// </summary>
+        public string PackageId { get; set; } = string.Empty;
+
+        /// <summary>Version of <see cref="PackageId"/> the block was added from.</summary>
+        public string PackageVersion { get; set; } = string.Empty;
+
+        /// <summary>SHA-256 of the XML in the approved package (the program file may differ only by its number).</summary>
+        public string PackageSha256 { get; set; } = string.Empty;
     }
 }

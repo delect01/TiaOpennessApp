@@ -19,11 +19,12 @@ namespace TiaOpennessApp.Services
     /// </code>
     /// The XML files are SimaticML exactly as exported by TIA. Each row stores the relative file
     /// path, its SHA-256 and size, so changed or missing files can be detected.
-    /// Schema version in <c>PRAGMA user_version</c> (v1).
+    /// Schema version in <c>PRAGMA user_version</c>: v2 adds the package origin columns
+    /// (package_id, package_version, package_sha256; ROADMAP B3). v1 files are still read.
     /// </summary>
     public static class ProgramDbService
     {
-        public const int CurrentSchemaVersion = 1;
+        public const int CurrentSchemaVersion = 2;
         public const string BlocksCsvFileName = "Blocks.csv";
 
         /// <summary>Folders below a program folder that hold SimaticML files.</summary>
@@ -94,8 +95,10 @@ namespace TiaOpennessApp.Services
                         cmd.Transaction = tx;
                         cmd.CommandText =
                             "INSERT INTO blocks (sort_order, device, group_path, kind, name, namespace, number, auto_number, " +
-                            "block_type, language, memory_layout, title, comment, source_file, sha256, size) VALUES " +
-                            "(@o, @dev, @grp, @kind, @name, @ns, @num, @auto, @type, @lang, @mem, @title, @comment, @file, @hash, @size);";
+                            "block_type, language, memory_layout, title, comment, source_file, sha256, size, " +
+                            "package_id, package_version, package_sha256) VALUES " +
+                            "(@o, @dev, @grp, @kind, @name, @ns, @num, @auto, @type, @lang, @mem, @title, @comment, @file, @hash, @size, " +
+                            "@pkg, @pkgver, @pkgsha);";
                         cmd.Parameters.AddWithValue("@o", order++);
                         cmd.Parameters.AddWithValue("@dev", b.Device);
                         cmd.Parameters.AddWithValue("@grp", b.GroupPath ?? string.Empty);
@@ -112,6 +115,9 @@ namespace TiaOpennessApp.Services
                         cmd.Parameters.AddWithValue("@file", b.SourceFile.Replace('\\', '/'));
                         cmd.Parameters.AddWithValue("@hash", (object?)hash ?? DBNull.Value);
                         cmd.Parameters.AddWithValue("@size", (object?)size ?? DBNull.Value);
+                        cmd.Parameters.AddWithValue("@pkg", Db(b.PackageId));
+                        cmd.Parameters.AddWithValue("@pkgver", Db(b.PackageVersion));
+                        cmd.Parameters.AddWithValue("@pkgsha", Db(b.PackageSha256));
                         cmd.ExecuteNonQuery();
                     }
                 }
@@ -134,8 +140,14 @@ namespace TiaOpennessApp.Services
             {
                 db.Open();
                 int version = Convert.ToInt32(Scalar(db, "PRAGMA user_version;") ?? 0, CultureInfo.InvariantCulture);
-                if (version != CurrentSchemaVersion)
-                    throw new InvalidDataException($"{dbPath}: schema v{version} is not supported (expected v{CurrentSchemaVersion}).");
+                if (Convert.ToInt64(Scalar(db, "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('kits', 'block_packages');") ?? 0L,
+                        CultureInfo.InvariantCulture) > 0)
+                    throw new InvalidDataException($"{dbPath} was opened as a catalog source by mistake and changed into a catalog. " +
+                                                   "Extract the program again (the XML files are not affected).");
+                if (version < 1 || version > CurrentSchemaVersion)
+                    throw new InvalidDataException($"{dbPath}: schema v{version} is not supported (this version reads v1 to " +
+                                                   $"v{CurrentSchemaVersion}; it may have been written by a newer TIAO).");
+                bool hasOrigin = version >= 2;
 
                 using (SqliteCommand info = db.CreateCommand())
                 {
@@ -149,7 +161,9 @@ namespace TiaOpennessApp.Services
                 {
                     cmd.CommandText =
                         "SELECT device, group_path, kind, name, namespace, number, auto_number, block_type, language, " +
-                        "memory_layout, title, comment, source_file, sha256 FROM blocks ORDER BY sort_order;";
+                        "memory_layout, title, comment, source_file, sha256" +
+                        (hasOrigin ? ", package_id, package_version, package_sha256" : string.Empty) +
+                        " FROM blocks ORDER BY sort_order;";
                     using (SqliteDataReader r = cmd.ExecuteReader())
                     {
                         while (r.Read())
@@ -169,6 +183,9 @@ namespace TiaOpennessApp.Services
                                 Title = Text(r, 10),
                                 Comment = Text(r, 11),
                                 SourceFile = Text(r, 12),
+                                PackageId = hasOrigin ? Text(r, 14) : string.Empty,
+                                PackageVersion = hasOrigin ? Text(r, 15) : string.Empty,
+                                PackageSha256 = hasOrigin ? Text(r, 16) : string.Empty,
                             });
                             content.Hashes.Add(r.IsDBNull(13) ? null : r.GetString(13));
                         }
@@ -267,10 +284,19 @@ namespace TiaOpennessApp.Services
                 Directory.Delete(building, recursive: true);
             Directory.CreateDirectory(building);
 
+            // Package origins of the current program are kept for the blocks whose XML is unchanged.
+            ProgramDbContent? previous = null;
+            if (File.Exists(DbPathOf(target)))
+            {
+                try { previous = Read(target); }
+                catch (Exception ex) when (ex is InvalidDataException || ex is SqliteException) { previous = null; }
+            }
+
             ProgramDbSummary summary;
             try
             {
                 IReadOnlyList<BlockSpec> blocks = fill(building);
+                KeepOrigins(blocks, building, previous);
                 summary = Write(building, blocks, source, projectName ?? TiaoPaths.ProjectNameOfPath(target));
             }
             catch
@@ -320,7 +346,10 @@ CREATE TABLE IF NOT EXISTS blocks (
     comment       TEXT,
     source_file   TEXT NOT NULL,
     sha256        TEXT,
-    size          INTEGER
+    size          INTEGER,
+    package_id      TEXT,
+    package_version TEXT,
+    package_sha256  TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_blocks_device_name ON blocks (device, kind, name);
 CREATE VIEW IF NOT EXISTS program_tree AS
@@ -350,7 +379,46 @@ PRAGMA user_version = " + CurrentSchemaVersion.ToString(CultureInfo.InvariantCul
                 return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", string.Empty).ToLowerInvariant();
         }
 
-        private static void CopyDirectory(string source, string target)
+        /// <summary>Key of a block for package origins: PLC, kind and name.</summary>
+        internal static string OriginKey(BlockSpec b) =>
+            $"{b.Device}|{(string.IsNullOrEmpty(b.Kind) ? "Block" : b.Kind)}|{b.Name}".ToUpperInvariant();
+
+        /// <summary>
+        /// A block without a package origin keeps the one it had in <paramref name="previous"/> (same PLC, kind
+        /// and name) when its XML has the same content (<see cref="SimaticMlCompare.ContentHash"/>: export time
+        /// and number ignored), e.g. when the program is extracted again from TIA after generation.
+        /// </summary>
+        private static void KeepOrigins(IReadOnlyList<BlockSpec> blocks, string building, ProgramDbContent? previous)
+        {
+            if (previous == null)
+                return;
+            var origins = previous.Blocks.Where(b => !string.IsNullOrEmpty(b.PackageId))
+                .GroupBy(OriginKey).ToDictionary(g => g.Key, g => g.First());
+            if (origins.Count == 0)
+                return;
+            foreach (BlockSpec b in blocks.Where(b => string.IsNullOrEmpty(b.PackageId)))
+            {
+                if (!origins.TryGetValue(OriginKey(b), out BlockSpec? old))
+                    continue;
+                string newFile = Path.Combine(building, b.SourceFile.Replace('/', Path.DirectorySeparatorChar));
+                string oldFile = Path.Combine(previous.ProgramDir, old.SourceFile.Replace('/', Path.DirectorySeparatorChar));
+                try
+                {
+                    if (!File.Exists(newFile) || !File.Exists(oldFile)
+                        || SimaticMlCompare.ContentHash(newFile) != SimaticMlCompare.ContentHash(oldFile))
+                        continue;
+                }
+                catch (System.Xml.XmlException)
+                {
+                    continue;
+                }
+                b.PackageId = old.PackageId;
+                b.PackageVersion = old.PackageVersion;
+                b.PackageSha256 = old.PackageSha256;
+            }
+        }
+
+        internal static void CopyDirectory(string source, string target)
         {
             if (!Directory.Exists(source))
                 return;

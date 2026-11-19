@@ -75,6 +75,7 @@ dotnet run -- <command> [arguments...]
 | `--block-package-add` | Crea (o en fa una versió nova) un paquet de blocs al catàleg font a partir del programa d'un projecte |
 | `--block-package-list` | Llista els paquets de blocs d'un catàleg font o d'un catàleg aprovat (comprova els XML) |
 | `--block-package-delete` | Esborra un paquet de blocs del catàleg font |
+| `--add-block-package` | Afegeix un paquet de blocs aprovat al programa d'un projecte (`<P>\Program`) |
 | `--add-kit` | Afegeix a un `project.db` una còpia d'un kit aprovat (adreces I/Q i tags automàtics) |
 | `--project-info` | Mostra les dades d'un projecte TIA (nom, versió, ruta, dispositius) |
 | `--network-tree` | Mostra l'arbre de dispositius i interfícies de xarxa d'un projecte TIA |
@@ -922,6 +923,38 @@ TiaOpennessApp --block-package-delete <catalogSource.db> <id>
   signatura del catàleg aprovat i en llista els paquets.
 
 A TIAO: **Catalog › Blocks** (New package…, New version…, Delete, nom i descripció).
+
+### Afegir un paquet aprovat al programa d'un projecte (ROADMAP B3)
+
+```
+TiaOpennessApp --add-block-package <P|ProgramBlocks.db> <idPaquet> [--catalog=<carpetaCatàlegAprovat>] [--device=<PLC>] [--group=<carpeta>] [--replace] [--dry-run] [--public-key=<fitxer>]
+```
+
+- Agafa el paquet del **catàleg aprovat** (per defecte el de `--set-approved-catalog`;
+  se'n verifica la signatura) i en copia els XML a `<P>\Program`. A `ProgramBlocks.db`
+  (esquema v2) cada bloc guarda l'origen: `package_id`, `package_version` i el SHA-256
+  de l'XML aprovat. Després, `--generate-program` l'importa com qualsevol altre bloc.
+- `--device`: PLC del programa (obligatori si el programa té més d'un PLC o encara no
+  existeix; llavors se'n crea un de nou). `--group`: carpeta on van els blocs nous (les
+  carpetes del paquet hi queden a sota).
+- Els blocs es comparen pel **contingut** de l'XML, no pels bytes: s'ignoren
+  `DocumentInfo` (hora d'exportació) i el número de bloc.
+  - mateix contingut → `Unchanged` (o `Adopt` si el bloc no tenia origen: només es desa l'origen);
+  - mateix codi, només canvien títols/comentaris (p. ex. el projecte no té les traduccions) → `Update`;
+  - d'una versió anterior del mateix paquet → `Update`;
+  - codi diferent i d'un altre origen → `Conflict` (error; amb `--replace` se substitueix, amb avís).
+- **Números**: es manté el número original si està lliure al PLC; si no, el bloc pren el
+  següent lliure (s'escriu a l'XML copiat) i surt un avís.
+- `NEEDS`: el que el paquet fa servir i el programa no té (DB globals no inclosos, DB
+  d'instància a crear, variables PLC, constants, identificadors de hardware). Són avisos.
+- Els blocs que eren d'una versió anterior del paquet i ja no hi són es queden al programa (avís).
+- El programa anterior es guarda a `Program.bak`. `--dry-run` només mostra el pla.
+- En tornar a extreure el programa (`--extract-program`, `--csv-to-program`), cada bloc
+  conserva l'origen si el contingut de l'XML no ha canviat.
+- `--program-info` mostra quants elements de cada paquet té el programa.
+
+A TIAO: pàgina **Program › Add block package…** (llista de paquets aprovats, PLC, carpeta,
+"Replace…" i vista prèvia dels canvis abans d'afegir-lo).
 
 ---
 

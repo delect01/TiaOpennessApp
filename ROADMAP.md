@@ -645,9 +645,27 @@ PLC tags and global DBs used by a package are listed as **external requirements*
 - **Gate:** package published, signature verified, a changed XML is detected.
 
 #### B3 - Use in projects
-- [ ] Add an approved package to `<P>\Program` (name/number conflicts checked, origin package and
-      version recorded in `ProgramBlocks.db`), then `--generate-program` as today.
-- [ ] TIAO: "Add block package…" on the Program page (user mode too); CLI `--add-block-package`.
+- [x] `BlockPackageInstallService` (Core): Plan (preview) + Apply. Package XML copied from the
+      approved catalog into `<P>\Program`, origin recorded in `ProgramBlocks.db` (schema v2:
+      package_id, package_version, package_sha256; v1 still read). Program rebuilt next to the old
+      one and swapped in (`Program.bak`). Then `--generate-program` as today.
+- [x] Comparison by content (`SimaticMlCompare`): two exports of a block never have the same bytes
+      (`DocumentInfo/Created`), so `DocumentInfo` and the block number are ignored; "same code" also
+      ignores titles/comments (a project without the translations). Same → Unchanged/Adopt; same code
+      or older version of the package → Update; different code → Conflict (`--replace` overrides).
+      Re-extraction keeps the origin of blocks whose content did not change.
+- [x] Numbers: original kept when free, else next free number written into the copied XML + warning.
+      Requirements the program lacks (global DBs, instance DBs, tags, constants) listed as NEEDS.
+- [x] CLI `--add-block-package` (`--device`, `--group`, `--replace`, `--dry-run`); `--program-info`
+      shows the packages. TIAO: "Add block package…" on the Program page (preview of the plan).
+      The Program page is admin-only (R3), so users cannot add packages yet (→ B4).
+- Fix found on the way: `CatalogDatabase.Open` "upgraded" a ProgramBlocks.db chosen as catalog source
+  into a catalog (same user_version numbers); now refused (no `types` table), and
+  `ProgramDbService.Read` explains how to recover (extract again).
+- Tested 2026-11-17 on copies (TEMPLATE program + test catalog v9.1): IO_REMOTE → Update (same code,
+  texts), re-run → Unchanged; AE_SYSTEM_FLT → 3 real conflicts (other library version), with
+  `--replace` OK; new program with `--group`; FB4 taken → FB5 in the XML; CSV round trip keeps
+  origins, a changed FC loses it.
 - **Gate:** package added to a template program, generated in TIA and compiles.
 
 #### B4 - Later

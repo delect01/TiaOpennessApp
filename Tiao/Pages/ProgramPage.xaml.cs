@@ -55,6 +55,7 @@ namespace Tiao.Pages
             ExtractButton.IsEnabled = !busy;
             InfoButton.IsEnabled = GenerateButton.IsEnabled = !busy && _hasProgram;
             OpenButton.IsEnabled = _hasProgram;
+            AddPackageButton.IsEnabled = !busy && _shell.CurrentProject != null;
         }
 
         private static string Summary(string programDir)
@@ -68,7 +69,10 @@ namespace Tiao.Pages
                 content.Info.TryGetValue(ProgramDbService.InfoKeys.CreatedUtc, out string? created);
                 content.Info.TryGetValue(ProgramDbService.InfoKeys.Source, out string? source);
                 string when = DateTime.TryParse(created, out DateTime t) ? t.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "?";
-                return $"{string.Join(", ", kinds)} in PLC {string.Join(", ", plcs)}.\nExtracted {when} from {source}.";
+                var packages = content.Blocks.Where(b => !string.IsNullOrEmpty(b.PackageId))
+                    .Select(b => $"{b.PackageId} v{b.PackageVersion}").Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                return $"{string.Join(", ", kinds)} in PLC {string.Join(", ", plcs)}.\nUpdated {when} from {source}." +
+                       (packages.Count > 0 ? $"\nApproved block packages: {string.Join(", ", packages)}." : string.Empty);
             }
             catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is Microsoft.Data.Sqlite.SqliteException)
             {
@@ -130,6 +134,31 @@ namespace Tiao.Pages
             int? code = await _shell.RunEngineAsync($"Extract program of {Path.GetFileName(source)}", args.ToArray());
             if (code == 0)
                 _shell.SelectProject(name.Length > 0 ? name : PageSupport.ProjectNameFor(source));
+        }
+
+        private async void AddPackage_Click(object sender, RoutedEventArgs e)
+        {
+            string? project = _shell.CurrentProject;
+            if (project == null)
+                return;
+            string? catalog = _shell.Settings.ApprovedCatalogRoot;
+            if (string.IsNullOrWhiteSpace(catalog))
+            {
+                MessageBox.Show(Window.GetWindow(this), "Set the approved catalog folder in Settings first.", App.Title);
+                return;
+            }
+            var dialog = new AddBlockPackageWindow(project, catalog!) { Owner = Window.GetWindow(this) };
+            if (dialog.ShowDialog() != true)
+                return;
+            var args = new List<string> { "--add-block-package", project, dialog.PackageId, "--catalog=" + catalog };
+            if (dialog.Device.Length > 0)
+                args.Add("--device=" + dialog.Device);
+            if (dialog.Group.Length > 0)
+                args.Add("--group=" + dialog.Group);
+            if (dialog.Replace)
+                args.Add("--replace");
+            await _shell.RunEngineAsync($"Add block package {dialog.PackageId} to {project}", args.ToArray());
+            OnProjectChanged(project); // refresh the summary
         }
 
         private async void Info_Click(object sender, RoutedEventArgs e)

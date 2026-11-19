@@ -66,6 +66,18 @@ namespace TiaOpennessApp.Services
             if (version > CurrentSchemaVersion)
                 throw new InvalidOperationException(
                     $"Catalog database schema v{version} is newer than this application (v{CurrentSchemaVersion}).");
+
+            // Never "upgrade" another kind of database (ProgramBlocks.db, a project .db...) into a catalog:
+            // their user_version numbers overlap with the catalog's.
+            bool hasTypes = Convert.ToInt64(Scalar(connection,
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'types';") ?? 0L, CultureInfo.InvariantCulture) > 0;
+            bool hasTables = Convert.ToInt64(Scalar(connection,
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%';") ?? 0L, CultureInfo.InvariantCulture) > 0;
+            if (hasTables && !hasTypes)
+                throw new InvalidDataException(
+                    $"'{connection.DataSource}' is not a catalog database (no 'types' table). " +
+                    "Choose the catalog source, e.g. TIAO\\Catalog\\Catalog.db.");
+
             if (version < 1)
                 Step(connection, 1, SchemaV1);
             if (version < 2)

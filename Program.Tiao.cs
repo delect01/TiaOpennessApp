@@ -156,6 +156,14 @@ namespace TiaOpennessApp
                     }
                     return true;
 
+                case "--add-block-package":
+                    if (positional.Length < 2)
+                        return Usage("--add-block-package <P|ProgramBlocks.db> <packageId> [--catalog=<approvedCatalogRoot>] [--device=<PLC>] " +
+                                     "[--group=<folder>] [--replace] [--dry-run] [--public-key=<file>]");
+                    AddBlockPackage(positional[0], positional[1], Option("catalog"), Option("device"), Option("group"),
+                        Flag("replace"), Flag("dry-run"), Option("public-key"));
+                    return true;
+
                 default:
                     return false;
             }
@@ -183,6 +191,7 @@ namespace TiaOpennessApp
             Console.WriteLine("  --extract-catalog <project.ap21> [<C>|db]   --catalog-publish   --catalog-verify   --kit-list ...");
             Console.WriteLine("  --block-package-add <source.db> <P> <block>[,...] --id=<id> [--with-db=...]   --block-package-list <source.db|catalog>");
             Console.WriteLine("  --block-package-delete <source.db> <id>");
+            Console.WriteLine("  --add-block-package <P> <packageId> [--catalog=<root>] [--device=<PLC>] [--group=<folder>] [--replace] [--dry-run]");
             Console.WriteLine("Projects in TIA:");
             Console.WriteLine("  --project-info <project.ap21>      --network-tree <project.ap21>");
             Console.WriteLine("  --new-tia-project <dir> <name>     --generate-project-db <db> <approvedCatalog> <dir> <name> [aml]");
@@ -533,6 +542,9 @@ namespace TiaOpennessApp
                     Console.WriteLine($"  {kind.Key,-10} {kind.Count(),5}   in {kind.Select(b => b.GroupPath).Distinct().Count()} folder(s)");
                 foreach (IGrouping<string, BlockSpec> type in device.Where(b => b.Kind == "Block" || string.IsNullOrEmpty(b.Kind)).GroupBy(b => b.BlockType))
                     Console.WriteLine($"    {type.Key,-12} {type.Count(),5}");
+                foreach (IGrouping<string, BlockSpec> package in device.Where(b => !string.IsNullOrEmpty(b.PackageId))
+                             .GroupBy(b => $"{b.PackageId} v{b.PackageVersion}"))
+                    Console.WriteLine($"  package {package.Key}: {package.Count()} item(s)");
             }
             ProgramCheck check = ProgramDbService.Check(content);
             foreach (string missing in check.Missing)
@@ -694,6 +706,75 @@ namespace TiaOpennessApp
             foreach (string problem in problems)
                 Console.WriteLine($"  ERROR {problem}");
             Environment.ExitCode = problems.Count == 0 ? 0 : 1;
+        }
+
+        private static void AddBlockPackage(string projectOrPath, string packageId, string? catalogRoot, string? device,
+            string? group, bool replace, bool dryRun, string? publicKey)
+        {
+            string programDir = ProgramDbService.ResolveProgramDir(projectOrPath);
+            string? root = catalogRoot ?? TiaoSettings.Load().ApprovedCatalogRoot;
+            if (string.IsNullOrWhiteSpace(root))
+            {
+                Console.WriteLine("ERROR: no approved catalog: give --catalog=<root> or set it with --set-approved-catalog.");
+                Environment.ExitCode = 2;
+                return;
+            }
+            CatalogKey? trusted = publicKey == null ? null : CatalogKey.Load(publicKey).PublicOnly();
+            ApprovedCatalog catalog;
+            try
+            {
+                catalog = ApprovedCatalog.Load(root!, trusted);
+            }
+            catch (Exception ex) when (ex is InvalidDataException || ex is IOException)
+            {
+                Console.WriteLine($"ERROR: {ex.Message}");
+                Environment.ExitCode = 1;
+                return;
+            }
+
+            PackageInstallPlan plan;
+            try
+            {
+                plan = BlockPackageInstallService.Plan(programDir, catalog, packageId, device, group, replace);
+            }
+            catch (Exception ex) when (ex is InvalidDataException || ex is Microsoft.Data.Sqlite.SqliteException)
+            {
+                Console.WriteLine($"ERROR: {ex.Message}");
+                Environment.ExitCode = 1;
+                return;
+            }
+
+            BlockPackageDefinition p = plan.Package;
+            Console.WriteLine($"Block package '{p.Id}' v{p.Version} (approved catalog v{plan.CatalogVersion}) → {programDir}" +
+                              (plan.ProgramExists ? string.Empty : "  (new program)"));
+            Console.WriteLine($"PLC: {(plan.Device.Length == 0 ? "?" : plan.Device)}");
+            foreach (string line in BlockPackageInstallService.Describe(plan))
+                Console.WriteLine(line);
+
+            if (!plan.CanApply)
+            {
+                Console.WriteLine("Not added: fix the errors above.");
+                Environment.ExitCode = 1;
+                return;
+            }
+            if (dryRun)
+            {
+                Console.WriteLine($"Dry run: {plan.Changes} change(s), nothing written.");
+                Environment.ExitCode = 0;
+                return;
+            }
+            if (plan.Changes == 0)
+            {
+                Console.WriteLine("The program already has this version of the package: nothing to do.");
+                Environment.ExitCode = 0;
+                return;
+            }
+
+            ProgramDbSummary summary = BlockPackageInstallService.Apply(plan);
+            Console.WriteLine();
+            PrintProgramSummary(summary);
+            Console.WriteLine($"Package '{p.Id}' v{p.Version} added: {plan.Changes} change(s). Generate the program to import it into TIA.");
+            Environment.ExitCode = summary.MissingFiles.Count == 0 ? 0 : 1;
         }
 
         private static void PrintPackage(BlockPackageDefinition p, bool details)

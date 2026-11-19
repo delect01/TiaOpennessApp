@@ -41,6 +41,8 @@
                 <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                     <Button x:Name="InfoButton" Content="Show structure and check XML" Click="Info_Click" />
                     <Button x:Name="OpenButton" Content="Open folder" Click="Open_Click" />
+                    <Button x:Name="AddPackageButton" Content="Add block package…" Click="AddPackage_Click"
+                            ToolTip="Add an approved block package of the catalog to this program" />
                 </StackPanel>
             </StackPanel>
         </Border>
