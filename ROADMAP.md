@@ -490,6 +490,13 @@ TIAO\
       `Hardware\<P>.aml` for GSD devices; types from `--catalog` kept, new ones added.
 - [x] `--generate-hardware`: `Hardware\<P>.db` → TIA (option 3 pipeline, DB input, types stored in the
       .db, golden `Hardware\<P>.aml`). Admin function: no approved-catalog check.
+- [x] Catalog-wide GSD devices AML: `--catalog-set-gsd-aml` / *Catalog › Files › GSD devices AML…* builds
+      `gsd/gsd-devices.aml` (GSD devices only, renamed `GSDLIB_`, no subnets/links), published and signed.
+      `--generate-hardware` and `--generate-project-db` use it when the project has no (or an empty) golden.
+      `--extract-hardware` no longer leaves a 0-byte golden (TIA log kept as `<P>.aml.log`).
+      Clone template: `GSDLIB_<same name>`, else same type with the best module-name match, else same
+      GSDML file. Verified in TIA on TEMPLATE with only the catalog AML: 16 devices, 122/122 addresses,
+      382 tags, 0 errors.
 - [x] `--extract-catalog`: TIA → `Catalog\<C>.db` (catalog source .db; adds missing types, keeps kits).
 - [x] `--hardware-to-csv` / `--csv-to-hardware`: `.db` ↔ CSV in `Csv\<P>\`; a failed import leaves
       the existing .db unchanged, the previous one is kept as `.db.bak`. Core: `HardwareDbService`.

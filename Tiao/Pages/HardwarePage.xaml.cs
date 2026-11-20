@@ -40,9 +40,12 @@ namespace Tiao.Pages
                 NewNameBox.Text = project + "_NEW";
                 NewNameBox.Tag = project;
             }
-            GoldenAuto.Content = File.Exists(TiaoPaths.HardwareGoldenAml(project))
+            string golden = TiaoPaths.HardwareGoldenAml(project);
+            GoldenAuto.Content = File.Exists(golden) && new FileInfo(golden).Length > 0
                 ? $"{project}.aml"
-                : "The project's golden (none found)";
+                : File.Exists(golden)
+                    ? $"{project}.aml is empty: the approved catalog's GSD devices"
+                    : "No project golden: the approved catalog's GSD devices";
         }
 
         public void OnBusyChanged(bool busy)

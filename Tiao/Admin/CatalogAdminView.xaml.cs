@@ -446,6 +446,53 @@ namespace Tiao.Admin
             FilesFolderText.Text = $"Approved files in {folder} (TIA template projects, block library, other documents). " +
                                    "They are copied and signed into every published version.";
             PublishFilesText.Text = $"{files.Count} file(s), {files.Sum(f => f.Size) / 1048576.0:0.0} MB (from the Files tab)";
+
+            string gsd = GsdAmlLibrary.SourcePath(_sourcePath);
+            try
+            {
+                List<GsdAmlDevice> devices = File.Exists(gsd) ? GsdAmlLibrary.Read(gsd) : new List<GsdAmlDevice>();
+                GsdAmlText.Text = devices.Count == 0
+                    ? "GSD devices AML: none. Projects without their own golden AML cannot create GSD devices."
+                    : $"GSD devices AML ({GsdAmlLibrary.RelativePath}): {devices.Count} device(s) of " +
+                      $"{devices.Select(d => d.Identifier).Distinct(StringComparer.OrdinalIgnoreCase).Count()} GSD type(s): " +
+                      string.Join(", ", devices.Select(d => d.SourceName));
+            }
+            catch (Exception ex) when (ex is IOException || ex is System.Xml.XmlException)
+            {
+                GsdAmlText.Text = $"GSD devices AML not readable: {ex.Message}";
+            }
+        }
+
+        private void SetGsdAml_Click(object sender, RoutedEventArgs e)
+        {
+            if (_sourcePath == null)
+                return;
+            var dialog = new OpenFileDialog
+            {
+                Title = "CAx export of a project with the GSD devices (e.g. <Project>\\Hardware\\<Project>.aml)",
+                Filter = "CAx export (*.aml)|*.aml",
+            };
+            if (Directory.Exists(TiaoPaths.Root))
+                dialog.InitialDirectory = TiaoPaths.Root;
+            if (dialog.ShowDialog(Window.GetWindow(this)) != true)
+                return;
+            try
+            {
+                Cursor = System.Windows.Input.Cursors.Wait;
+                List<GsdAmlDevice> devices = GsdAmlLibrary.Build(dialog.FileName, GsdAmlLibrary.SourcePath(_sourcePath));
+                Status($"GSD devices AML updated: {devices.Count} device(s) of " +
+                       $"{devices.Select(d => d.Identifier).Distinct(StringComparer.OrdinalIgnoreCase).Count()} GSD type(s). " +
+                       "Publish a new version to distribute it.");
+            }
+            catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is System.Xml.XmlException || ex is UnauthorizedAccessException)
+            {
+                Status($"GSD devices AML not changed: {ex.Message}", error: true);
+            }
+            finally
+            {
+                Cursor = null;
+            }
+            ReloadFiles();
         }
 
         private string FileCategory => (FileCategoryBox.SelectedItem as ComboBoxItem)?.Content as string ?? "other";

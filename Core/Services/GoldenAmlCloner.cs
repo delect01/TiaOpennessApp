@@ -18,6 +18,12 @@ namespace TiaOpennessApp.Services
 
         /// <summary>Optional IP for the copied interface, so the import does not see a duplicate address.</summary>
         public string? IpAddress { get; set; }
+
+        /// <summary>
+        /// Module / submodule names of the new device: among several devices of the same type, the one
+        /// whose items have the most of these names is copied (e.g. two gateways with different drives).
+        /// </summary>
+        public IReadOnlyCollection<string>? ModuleNames { get; set; }
     }
 
     public sealed class AmlCloneReport
@@ -61,9 +67,18 @@ namespace TiaOpennessApp.Services
                 if (!string.IsNullOrWhiteSpace(request.TemplateName))
                     template = devices.FirstOrDefault(d => SameName(d, request.TemplateName!));
                 if (template == null && !string.IsNullOrWhiteSpace(request.TypeIdentifier))
-                    template = devices.FirstOrDefault(d => d.Descendants("Attribute")
-                        .Any(a => (string?)a.Attribute("Name") == "TypeIdentifier"
-                                  && string.Equals(a.Element("Value")?.Value, request.TypeIdentifier, StringComparison.OrdinalIgnoreCase)));
+                {
+                    string identifier = request.TypeIdentifier!;
+                    template = BestModuleMatch(devices.Where(d => TypeIdentifiers(d)
+                        .Any(t => string.Equals(t, identifier, StringComparison.OrdinalIgnoreCase))), request.ModuleNames);
+
+                    // Last resort: a device from the same GSDML file (the stored identifier may be a
+                    // module's instead of the DAP's).
+                    string? file = GsdFile(identifier);
+                    if (template == null && file != null)
+                        template = BestModuleMatch(devices.Where(d => TypeIdentifiers(d)
+                            .Any(t => string.Equals(GsdFile(t), file, StringComparison.OrdinalIgnoreCase))), request.ModuleNames);
+                }
                 if (template == null)
                 {
                     report.Errors.Add($"{request.NewName}: no device of the same type in the golden AML to copy.");
@@ -72,6 +87,9 @@ namespace TiaOpennessApp.Services
 
                 var clone = new XElement(template);
                 RenewIds(clone);
+                string templateName = (string?)template.Attribute("Name") ?? string.Empty;
+                foreach (XElement item in clone.Descendants("InternalElement").Where(e => SameName(e, templateName)))
+                    item.SetAttributeValue("Name", request.NewName);
                 clone.SetAttributeValue("Name", request.NewName);
 
                 // Head module carries the visible device name in TIA (GSD devices).
@@ -98,6 +116,35 @@ namespace TiaOpennessApp.Services
         private static IEnumerable<XElement> Devices(XDocument doc) =>
             doc.Descendants("InternalElement").Where(e => e.Elements("SupportedRoleClass")
                 .Any(r => string.Equals((string?)r.Attribute("RefRoleClassPath"), DeviceRole, StringComparison.Ordinal)));
+
+        private static IEnumerable<string> TypeIdentifiers(XElement device) =>
+            device.Descendants("Attribute")
+                .Where(a => (string?)a.Attribute("Name") == "TypeIdentifier")
+                .Select(a => a.Element("Value")?.Value ?? string.Empty);
+
+        /// <summary>"GSD:GSDML-…XML" part of a GSD identifier, or null.</summary>
+        private static string? GsdFile(string identifier)
+        {
+            if (!identifier.StartsWith("GSD:", StringComparison.OrdinalIgnoreCase))
+                return null;
+            int end = identifier.IndexOf(".XML", StringComparison.OrdinalIgnoreCase);
+            return end > 0 ? identifier.Substring(0, end + 4) : null;
+        }
+
+        private static XElement? BestModuleMatch(IEnumerable<XElement> candidates, IReadOnlyCollection<string>? moduleNames)
+        {
+            List<XElement> list = candidates.ToList();
+            if (list.Count <= 1 || moduleNames == null || moduleNames.Count == 0)
+                return list.FirstOrDefault();
+            var wanted = new HashSet<string>(moduleNames, StringComparer.OrdinalIgnoreCase);
+            return list
+                .Select((d, index) => (Device: d, Index: index, Score: d.Descendants("InternalElement")
+                    .Select(e => (string?)e.Attribute("Name") ?? string.Empty)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Count(wanted.Contains)))
+                .OrderByDescending(x => x.Score).ThenBy(x => x.Index)
+                .First().Device;
+        }
 
         private static bool SameName(XElement element, string name) =>
             string.Equals((string?)element.Attribute("Name"), name, StringComparison.OrdinalIgnoreCase);

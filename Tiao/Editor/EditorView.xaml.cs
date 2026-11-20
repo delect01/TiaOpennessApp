@@ -212,7 +212,8 @@ namespace Tiao.Editor
 
             var args = new List<string> { "--generate-project-db", _dbPath, CatalogRoot, folder.FolderName, input.Value };
             string golden = TiaoPaths.HardwareGoldenAml(_project);
-            if (File.Exists(golden))
+            // The project's own golden AML; without it the approved catalog's GSD devices AML is used.
+            if (File.Exists(golden) && new FileInfo(golden).Length > 0)
                 args.Add(golden);
             int? code = await _shell.RunEngineAsync($"Generate {input.Value} from {_project}", args.ToArray());
             Status(code == 0 ? $"TIA project generated: {target}" : "Generation did not finish OK: see the log.", error: code != 0);

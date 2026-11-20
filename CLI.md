@@ -832,8 +832,24 @@ TiaOpennessApp --csv-to-hardware <directoriCsv> <P|hardware.db> [--catalog=<Cata
   no s'hi inclouen (van a `Program\`, fase R2).
 - **`--generate-hardware`**: genera un projecte TIA nou a `<directoriDestí>\<nomProjecte>`
   (per defecte `<P>`) amb els tipus guardats a la mateixa base de dades. Fa servir
-  `<P>\Hardware\<P>.aml` si existeix, o el `--golden` indicat. No comprova el catàleg
-  aprovat: és la funció d'administrador (per als usuaris hi ha `--generate-project-db`).
+  `<P>\Hardware\<P>.aml` si existeix, o el `--golden` indicat. Si el projecte no en té
+  (o està buit), fa servir l'AML de dispositius GSD del catàleg aprovat
+  (`gsd/gsd-devices.aml`, vegeu `--catalog-set-gsd-aml`). No comprova el catàleg
+  aprovat: és la funció d'administrador (per als usuaris hi ha `--generate-project-db`,
+  que també fa servir l'AML GSD del catàleg aprovat si no se'n dona cap).
+- Si l'export AML de TIA falla, `--extract-hardware` no deixa un `<P>.aml` buit: l'esborra
+  i copia el log de TIA a `<P>.aml.log`.
+
+```
+TiaOpennessApp --catalog-set-gsd-aml <source.db> <P|export.aml>
+```
+
+- **`--catalog-set-gsd-aml`** (administrador): construeix l'AML de dispositius GSD del
+  catàleg a `<source>.files\gsd\gsd-devices.aml` a partir de l'AML d'un projecte. Només
+  hi deixa els dispositius GSD (s'esborren la resta, les subxarxes i els enllaços) i els
+  reanomena `GSDLIB_<nom>`. Es publica i signa amb el catàleg. La generació clona cada
+  dispositiu GSD del projecte des d'un `GSDLIB_` del mateix `TypeIdentifier` i després
+  esborra els originals. A TIAO: *Catalog › Files › GSD devices AML…*.
 - **`--extract-catalog`**: afegeix a `Catalog\<C>.db` (per defecte `Catalog\Catalog.db`)
   els tipus del projecte que encara no hi són. No modifica tipus existents ni kits.
   És la mateixa base de dades font que fa servir la pàgina *Catalog* de TIAO.

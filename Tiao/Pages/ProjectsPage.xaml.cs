@@ -103,7 +103,7 @@ namespace Tiao.Pages
                 var row = new ProjectRow { Name = name };
                 string hw = TiaoPaths.HardwareDb(name);
                 row.Hardware = File.Exists(hw)
-                    ? "✓ db" + (File.Exists(TiaoPaths.HardwareGoldenAml(name)) ? " + golden" : string.Empty)
+                    ? "✓ db" + (File.Exists(TiaoPaths.HardwareGoldenAml(name)) && new FileInfo(TiaoPaths.HardwareGoldenAml(name)).Length > 0 ? " + golden" : string.Empty)
                     : "—";
                 string program = TiaoPaths.ProgramBlocksDb(name);
                 row.Program = File.Exists(program) ? "✓ ProgramBlocks.db" : "—";

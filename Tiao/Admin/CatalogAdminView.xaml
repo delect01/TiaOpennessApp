@@ -244,7 +244,10 @@
                         <Button Content="Add folder…" Click="AddFolder_Click" ToolTip="E.g. a whole TIA template project folder" />
                         <Button Content="Remove" Click="RemoveFile_Click" />
                         <Button Content="Open folder" Click="OpenFilesFolder_Click" />
+                        <Button Content="GSD devices AML…" Click="SetGsdAml_Click" Margin="16,0,0,0"
+                                ToolTip="Choose a CAx export (.aml) of a project with the GSD devices: they are used to create the GSD devices of projects that have no golden AML of their own" />
                     </StackPanel>
+                    <TextBlock DockPanel.Dock="Top" x:Name="GsdAmlText" TextWrapping="Wrap" Margin="0,0,0,6" Style="{StaticResource SecondaryText}" />
                     <DataGrid x:Name="FilesGrid" IsReadOnly="True" AutoGenerateColumns="False" HeadersVisibility="Column" SelectionMode="Extended">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Path in package" Binding="{Binding Path}" Width="*" />

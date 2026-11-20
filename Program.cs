@@ -517,8 +517,12 @@ namespace TiaOpennessApp
                 using var dbGenConnection = new TiaConnection();
                 dbGenConnection.ConnectHeadless();
                 Console.WriteLine("Connected to TIA Portal (headless).");
+                // GSD devices: the project's own golden AML if given, else the approved catalog's GSD AML.
+                string? projectGolden = positional.Length >= 5 ? positional[4] : null;
+                if (projectGolden == null && prepared.GsdAml != null)
+                    Console.WriteLine($"GSD devices from the approved catalog: {prepared.GsdAml}");
                 GenerationRunResult? run = RunFullGenerationPipeline(dbGenConnection, prepared.Parse, prepared.Catalog,
-                    prepared.ProjectFolder, positional[2], positional[3], positional.Length >= 5 ? positional[4] : null);
+                    prepared.ProjectFolder, positional[2], positional[3], projectGolden ?? prepared.GsdAml);
                 Environment.ExitCode = run == null ? 1 : 0;
                 return;
             }
@@ -1292,25 +1296,35 @@ namespace TiaOpennessApp
                 if (spec == null)
                     continue;
 
-                // Template: another device of the documents with the same type that the golden has.
-                string? template = doc.Devices
-                    .Where(d => string.Equals(d.TypeKey, spec.TypeKey, StringComparison.OrdinalIgnoreCase) && inGolden.Contains(d.DeviceName))
-                    .Select(d => d.DeviceName)
-                    .FirstOrDefault();
+                // Template: the catalog GSD library's copy of this device (GSDLIB_<name>, same modules),
+                // else another device of the documents with the same type that the golden has.
+                string? template = inGolden.Contains(GsdAmlLibrary.NamePrefix + name)
+                    ? GsdAmlLibrary.NamePrefix + name
+                    : doc.Devices
+                        .Where(d => string.Equals(d.TypeKey, spec.TypeKey, StringComparison.OrdinalIgnoreCase) && inGolden.Contains(d.DeviceName))
+                        .Select(d => d.DeviceName)
+                        .FirstOrDefault();
+                var moduleNames = doc.Modules.Where(m => string.Equals(m.Device, name, StringComparison.OrdinalIgnoreCase)).Select(m => m.ModuleName)
+                    .Concat(doc.ModuleAddresses.Where(a => string.Equals(a.Device, name, StringComparison.OrdinalIgnoreCase))
+                        .SelectMany(a => new[] { a.ModuleName, a.SubModuleName }))
+                    .Where(n => !string.IsNullOrWhiteSpace(n))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
                 string? identifier = gsdCatalogEntries
                     .FirstOrDefault(e => string.Equals(e.TypeKey, spec.TypeKey, StringComparison.OrdinalIgnoreCase))?.Identifier;
                 string? ip = doc.Interfaces
                     .FirstOrDefault(i => string.Equals(i.Device, name, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(i.IpAddress))
                     ?.IpAddress;
 
-                requests.Add(new AmlCloneRequest { NewName = name, TemplateName = template, TypeIdentifier = identifier, IpAddress = ip });
+                requests.Add(new AmlCloneRequest { NewName = name, TemplateName = template, TypeIdentifier = identifier, IpAddress = ip, ModuleNames = moduleNames });
             }
 
             if (requests.Count == 0)
                 return goldenAml;
 
-            string patched = Path.Combine(Path.GetDirectoryName(goldenAml)!,
-                Path.GetFileNameWithoutExtension(goldenAml) + "_new_gsd.aml");
+            // In the temp folder: the golden may be the approved catalog's (read-only, signed).
+            string patched = Path.Combine(Path.GetTempPath(),
+                $"{Path.GetFileNameWithoutExtension(goldenAml)}_new_gsd_{Guid.NewGuid():N}.aml");
             AmlCloneReport cloneReport = GoldenAmlCloner.AddClones(goldenAml, patched, requests);
             foreach (string cloned in cloneReport.Cloned)
                 Console.WriteLine($"  GSD nou al golden: {cloned}");
@@ -1354,6 +1368,8 @@ namespace TiaOpennessApp
             public GenerationParseResult Parse { get; set; } = new GenerationParseResult();
             public List<CatalogEntry> Catalog { get; set; } = new List<CatalogEntry>();
             public string ProjectFolder { get; set; } = string.Empty;
+            /// <summary>GSD devices AML of the approved catalog (null when it has none).</summary>
+            public string? GsdAml { get; set; }
         }
 
         /// <summary>
@@ -1435,7 +1451,13 @@ namespace TiaOpennessApp
                 return null;
             }
 
-            return new PreparedProjectDb { Parse = parse, Catalog = catalog, ProjectFolder = projectFolder };
+            return new PreparedProjectDb
+            {
+                Parse = parse,
+                Catalog = catalog,
+                ProjectFolder = projectFolder,
+                GsdAml = GsdAmlLibrary.PackagePath(approved.PackageDir),
+            };
         }
 
         /// <summary>

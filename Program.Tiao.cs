@@ -144,6 +144,12 @@ namespace TiaOpennessApp
                     BlockPackageList(positional[0], Option("public-key"), Flag("details"));
                     return true;
 
+                case "--catalog-set-gsd-aml":
+                    if (positional.Length < 2)
+                        return Usage("--catalog-set-gsd-aml <catalogSource.db> <P|export.aml>");
+                    SetCatalogGsdAml(positional[0], positional[1]);
+                    return true;
+
                 case "--block-package-delete":
                     if (positional.Length < 2)
                         return Usage("--block-package-delete <catalogSource.db> <id>");
@@ -192,6 +198,7 @@ namespace TiaOpennessApp
             Console.WriteLine("  --block-deps <P> <block>[,<block>...] [--device=<PLC>] [--with-db=<DB>,...] [--with-tags=<table>,...] [--tree]");
             Console.WriteLine("Catalog:");
             Console.WriteLine("  --extract-catalog <project.ap21> [<C>|db]   --catalog-publish   --catalog-verify   --kit-list ...");
+            Console.WriteLine("  --catalog-set-gsd-aml <source.db> <P|export.aml>   (GSD devices for projects without a golden AML)");
             Console.WriteLine("  --block-package-add <source.db> <P> <block>[,...] --id=<id> [--with-db=...] [--with-tags=...]   --block-package-list <source.db|catalog>");
             Console.WriteLine("  --block-package-delete <source.db> <id>");
             Console.WriteLine("  --add-block-package <P> <packageId> [--catalog=<root>] [--device=<PLC>] [--group=<folder>] [--replace] [--dry-run]");
@@ -251,7 +258,16 @@ namespace TiaOpennessApp
                                 new FileInfo(Path.Combine(workDir, "golden.log")));
                             goldenNote = File.Exists(golden) && new FileInfo(golden).Length > 0
                                 ? $"{golden}{(ok ? string.Empty : " (TIA reported warnings)")}"
-                                : "NOT created";
+                                : $"NOT created (TIA log: {golden}.log); the approved catalog's GSD devices will be used";
+                            if (!File.Exists(golden) || new FileInfo(golden).Length == 0)
+                            {
+                                // An empty file would pass for a golden; keep TIA's log instead (the work folder is deleted).
+                                if (File.Exists(golden))
+                                    File.Delete(golden);
+                                string log = Path.Combine(workDir, "golden.log");
+                                if (File.Exists(log))
+                                    File.Copy(log, golden + ".log", overwrite: true);
+                            }
                         }
                         catch (Exception ex)
                         {
@@ -327,16 +343,25 @@ namespace TiaOpennessApp
             if (!noGolden)
             {
                 goldenAml = golden ?? TiaoPaths.HardwareGoldenAml(sourceName);
-                if (!File.Exists(goldenAml))
+                if (!File.Exists(goldenAml) || new FileInfo(goldenAml).Length == 0)
                 {
                     if (golden != null)
                     {
-                        Console.WriteLine($"ERROR: golden AML not found: {golden}");
+                        Console.WriteLine($"ERROR: golden AML not found or empty: {golden}");
                         Environment.ExitCode = 1;
                         return;
                     }
-                    Console.WriteLine($"(no golden AML at {goldenAml}: GSD devices will not be created)");
-                    goldenAml = null;
+                    string? catalogGsd = ApprovedCatalogGsdAml();
+                    if (catalogGsd != null)
+                    {
+                        Console.WriteLine($"(no golden AML at {goldenAml}: GSD devices from the approved catalog, {catalogGsd})");
+                        goldenAml = catalogGsd;
+                    }
+                    else
+                    {
+                        Console.WriteLine($"(no golden AML at {goldenAml} and the approved catalog has no GSD devices AML: GSD devices will not be created)");
+                        goldenAml = null;
+                    }
                 }
                 else
                 {
@@ -350,6 +375,61 @@ namespace TiaOpennessApp
             GenerationRunResult? run = RunFullGenerationPipeline(connection, parse, reader.ProjectCatalog,
                 Path.GetDirectoryName(hardwareDb)!, targetDirectory, newName, goldenAml);
             Environment.ExitCode = run == null ? 1 : 0;
+        }
+
+        /// <summary>
+        /// Puts the GSD devices of a CAx export (a project's Hardware\&lt;P&gt;.aml or any .aml) into the catalog
+        /// source, as gsd\gsd-devices.aml; published with the catalog.
+        /// </summary>
+        private static void SetCatalogGsdAml(string sourceDb, string projectOrAml)
+        {
+            if (!File.Exists(sourceDb))
+            {
+                Console.WriteLine($"ERROR: catalog source not found: {Path.GetFullPath(sourceDb)}");
+                Environment.ExitCode = 1;
+                return;
+            }
+            string aml = projectOrAml.EndsWith(".aml", StringComparison.OrdinalIgnoreCase)
+                ? projectOrAml
+                : TiaoPaths.HardwareGoldenAml(projectOrAml);
+            if (!File.Exists(aml) || new FileInfo(aml).Length == 0)
+            {
+                Console.WriteLine($"ERROR: no CAx export at {Path.GetFullPath(aml)} (extract the hardware with the golden, or give an .aml).");
+                Environment.ExitCode = 1;
+                return;
+            }
+            using (CatalogDatabase.Open(sourceDb)) { } // a catalog source, not another database
+
+            string target = GsdAmlLibrary.SourcePath(sourceDb);
+            List<GsdAmlDevice> devices = GsdAmlLibrary.Build(aml, target);
+            Console.WriteLine($"GSD devices AML: {target}  (from {Path.GetFullPath(aml)})");
+            PrintGsdTypes(devices);
+            Console.WriteLine("Publish the catalog to make it available to the projects.");
+            Environment.ExitCode = 0;
+        }
+
+        private static void PrintGsdTypes(List<GsdAmlDevice> devices)
+        {
+            foreach (IGrouping<string, GsdAmlDevice> type in devices.GroupBy(d => d.Identifier, StringComparer.OrdinalIgnoreCase))
+                Console.WriteLine($"  {type.Key}   ({string.Join(", ", type.Select(d => d.SourceName))})");
+            Console.WriteLine($"{devices.Count} device(s), {devices.Select(d => d.Identifier).Distinct(StringComparer.OrdinalIgnoreCase).Count()} GSD type(s).");
+        }
+
+        /// <summary>GSD devices AML of the approved catalog of the settings (signature checked), or null.</summary>
+        private static string? ApprovedCatalogGsdAml()
+        {
+            string? root = TiaoSettings.Load().ApprovedCatalogRoot;
+            if (string.IsNullOrWhiteSpace(root))
+                return null;
+            try
+            {
+                return GsdAmlLibrary.PackagePath(ApprovedCatalog.Load(root!).PackageDir);
+            }
+            catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException)
+            {
+                Console.WriteLine($"(approved catalog not usable for GSD devices: {ex.Message})");
+                return null;
+            }
         }
 
         // ------------------------------------------------------------------ TIA -> Catalog\<C>.db
