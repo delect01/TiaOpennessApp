@@ -130,27 +130,33 @@ namespace TiaOpennessApp.Services
         private static List<string> BuildIdentifiers(CatalogEntry entry, string? firmware)
         {
             var list = new List<string>();
-
-            if (entry.Identifier?.Length > 0)
-                list.Add(entry.Identifier);
+            void Add(string identifier)
+            {
+                if (!list.Contains(identifier, StringComparer.OrdinalIgnoreCase))
+                    list.Add(identifier);
+            }
 
             string mlfb = entry.Mlfb;
             string compact = "OrderNumber:" + mlfb;
             string styled = "OrderNumber:" + InsertStandardSpacing(mlfb);
 
-            if (!list.Contains(compact, StringComparer.OrdinalIgnoreCase))
-                list.Add(compact);
-
-            if (!string.Equals(compact, styled, StringComparison.OrdinalIgnoreCase)
-                && !list.Contains(styled, StringComparer.OrdinalIgnoreCase))
-                list.Add(styled);
-
+            // The device's own firmware first: the catalog identifier carries the version of the
+            // project it was extracted from (e.g. .../V3.0 while this device is V3.1).
             if (!string.IsNullOrWhiteSpace(firmware))
             {
-                string fw = firmware!;
-                list.Add(compact + "/" + fw);
-                list.Add(styled + "/" + fw);
+                string fw = firmware!.Trim();
+                string catalogId = entry.Identifier ?? string.Empty;
+                int slash = catalogId.LastIndexOf('/');
+                if (catalogId.StartsWith("OrderNumber:", StringComparison.OrdinalIgnoreCase) && slash > 0)
+                    Add(catalogId.Substring(0, slash) + "/" + fw);
+                Add(styled + "/" + fw);
+                Add(compact + "/" + fw);
             }
+
+            if (entry.Identifier?.Length > 0)
+                Add(entry.Identifier);
+            Add(compact);
+            Add(styled);
 
             return list;
         }

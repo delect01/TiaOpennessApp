@@ -126,7 +126,13 @@ namespace TiaOpennessApp.Services
                         continue;
 
                     string typeKey = ResolveTypeKey(module.OrderNumber, module.TypeName, report);
-                    bool isRoot = module.OrderNumber.Equals(root.OrderNumber, StringComparison.OrdinalIgnoreCase);
+                    // The root item (or its duplicate in the same slot); by order number alone only when the
+                    // root is not one of the items (station order number). A module in another slot that
+                    // shares the head's order number (IFM AL1100 "4 Ports") is not the root.
+                    bool sameOrder = module.OrderNumber.Equals(root.OrderNumber, StringComparison.OrdinalIgnoreCase);
+                    bool isRoot = modules.Contains(root)
+                        ? sameOrder && module.PositionNumber == root.PositionNumber
+                        : sameOrder;
                     int? slot = module.PositionNumber == BusAdapterSlot ? null : module.PositionNumber;
 
                     string sanitizedName = SanitizeModuleName(module.Name, typeKey);
@@ -192,6 +198,26 @@ namespace TiaOpennessApp.Services
             // sempre és correcta. Evita l'ambigüitat quan diversos fabricants comparteixen
             // un mateix MLFB (ex. '182xxxxx' per a SEW i DFE).
             string derived = CatalogService.ToTypeKey(typeName);
+
+            // Prioritat 0: a real order number decides the hardware. Types with the same name and another
+            // order number (IM 155-6 PN ST 6AU01 / 6AU02) have distinct keys; several types with one
+            // order number (IFM AL1100 head and "4 Ports" module) are told apart by the name.
+            if (CatalogService.IsRealMlfb(orderNumber))
+            {
+                string mlfb = CatalogService.NormalizeMlfb(orderNumber);
+                List<CatalogEntry> sameMlfb = _catalog.Where(e =>
+                    CatalogService.NormalizeMlfb(e.Mlfb).Equals(mlfb, StringComparison.OrdinalIgnoreCase)).ToList();
+                CatalogEntry? match = sameMlfb.FirstOrDefault(e => e.TypeKey.Equals(derived, StringComparison.OrdinalIgnoreCase))
+                    ?? sameMlfb.FirstOrDefault(e => e.TypeKey.Equals(CatalogService.DistinctTypeKey(derived, mlfb), StringComparison.OrdinalIgnoreCase))
+                    ?? (sameMlfb.Count == 1 ? sameMlfb[0] : null);
+                if (match != null)
+                {
+                    if (!report.TypeKeysResolved.Contains(match.TypeKey))
+                        report.TypeKeysResolved.Add(match.TypeKey);
+                    return match.TypeKey;
+                }
+            }
+
             if (derived.Length > 0)
             {
                 CatalogEntry? byName = _catalog.FirstOrDefault(e =>

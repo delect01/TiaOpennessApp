@@ -49,6 +49,21 @@ namespace TiaOpennessApp.Services
             var keys = new HashSet<string>(existing.Select(Key));
             foreach (var candidate in candidates)
             {
+                if (IsRealMlfb(candidate.Mlfb))
+                {
+                    string mlfb = NormalizeMlfb(candidate.Mlfb);
+                    // Already known: same order number under its name or its distinct key.
+                    bool known = merged.Any(e => string.Equals(NormalizeMlfb(e.Mlfb), mlfb, StringComparison.OrdinalIgnoreCase)
+                        && (string.Equals(e.TypeKey, candidate.TypeKey, StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(e.TypeKey, DistinctTypeKey(candidate.TypeKey, mlfb), StringComparison.OrdinalIgnoreCase)));
+                    if (known)
+                        continue;
+                    // The name is taken by another order number: this hardware gets its own key.
+                    if (merged.Any(e => string.Equals(e.TypeKey, candidate.TypeKey, StringComparison.OrdinalIgnoreCase)
+                                        && IsRealMlfb(e.Mlfb)
+                                        && !string.Equals(NormalizeMlfb(e.Mlfb), mlfb, StringComparison.OrdinalIgnoreCase)))
+                        candidate.TypeKey = DistinctTypeKey(candidate.TypeKey, mlfb);
+                }
                 if (keys.Add(Key(candidate)))
                     merged.Add(candidate);
             }
@@ -99,6 +114,15 @@ namespace TiaOpennessApp.Services
             if (root != null)
                 return root;
 
+            // The head (DAP) item before any other GSD item: some stations give a module the same
+            // order number (IFM AL1100: "4 Ports" .../M/... and the head .../DAP/DIM 1 are both AL1100).
+            root = modules.FirstOrDefault(m =>
+                IsGsdIdentifier(m.TypeIdentifier)
+                && m.TypeIdentifier.IndexOf("/DAP/", StringComparison.OrdinalIgnoreCase) > 0);
+
+            if (root != null)
+                return root;
+
             root = modules.FirstOrDefault(m => IsGsdIdentifier(m.TypeIdentifier));
             if (root != null)
                 return root;
@@ -145,9 +169,16 @@ namespace TiaOpennessApp.Services
                 Identifier = identifier,
             };
 
-            if (seen.Add(Key(entry)))
+            // Same type name with another real order number (IM 155-6 PN ST 6AU01 / 6AU02) is another
+            // type: kept here, Merge gives it its own type key.
+            if (seen.Add(Key(entry) + "|" + (IsRealMlfb(mlfb) ? mlfb.ToUpperInvariant() : string.Empty)))
                 result.Add(entry);
         }
+
+        internal static bool IsRealMlfb(string? mlfb) => !string.IsNullOrWhiteSpace(mlfb) && !IsWildcard(mlfb);
+
+        /// <summary>Type key for a type whose name is already used by another order number.</summary>
+        internal static string DistinctTypeKey(string typeKey, string mlfb) => typeKey + "_" + NormalizeMlfb(mlfb).ToUpperInvariant();
 
         private static string Key(CatalogEntry entry)
         {
