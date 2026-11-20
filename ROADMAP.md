@@ -683,7 +683,14 @@ PLC tags and global DBs used by a package are listed as **external requirements*
       `--with-tags=<table>[,…]` on `--block-deps`/`--block-package-add`; "New block package" lists
       global DBs and tag tables. Adding a package warns about tags already in another table of the
       program (TIA refuses duplicates). Tables not included stay requirements.
-- **Gate:** package added to a template program, generated in TIA and compiles.
+- [x] Module names kept exactly as in TIA on extraction (user decision 2026-11-20): the program's
+      hardware constants (`25PN~25PN_10`, `PN71~UM1_BD`) are built from them. Module name validation
+      = TIA's rule (1–128 characters, no control characters).
+- [x] **Gate:** package added to a template program, generated in TIA and compiles. Passed
+      2026-11-20: TEMPLATE hardware extracted and regenerated with the catalog GSD AML, package
+      `_OB_PRINCIPAL` + 7 global DBs + 3 tag tables generated on it: 148 blocks imported, 0 compile
+      errors (8 warnings). The user's TEMPLATE was changed so GETIO is a multi-instance of `FB_J00`
+      passed to `DC_IN` as InOut (system-instruction single-instance DBs are not created).
 
 #### B4 - Later
 - Program editor (instances per device, calls in OBs); kits that bring their block package.

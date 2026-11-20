@@ -135,7 +135,8 @@ namespace TiaOpennessApp.Services
                         : sameOrder;
                     int? slot = module.PositionNumber == BusAdapterSlot ? null : module.PositionNumber;
 
-                    string sanitizedName = SanitizeModuleName(module.Name, typeKey);
+                    // TIA's own name: the program's hardware constants ("25PN~25PN_10") are built from it.
+                    string sanitizedName = string.IsNullOrWhiteSpace(module.Name) ? typeKey : module.Name.Trim();
                     if (!string.IsNullOrEmpty(module.Name))
                         moduleNameMap[device.DeviceName + "|" + module.Name] = sanitizedName;
 
@@ -303,6 +304,11 @@ namespace TiaOpennessApp.Services
         /// <summary>
         /// Module name written to the documents: only letters, digits and '_', starting with a letter
         /// ("4Ports_1" → "M_4Ports_1"). Generation matches it against the TIA item names the same way.
+        /// </summary>
+        /// <summary>
+        /// Module name as extractions before 2026-11-20 stored it (only letters, digits and '_', "M_" when
+        /// it did not start with a letter). Extraction now keeps TIA's name; this is only used to find the
+        /// TIA item of a module in databases extracted earlier.
         /// </summary>
         public static string SanitizeModuleName(string? name, string typeKey)
         {

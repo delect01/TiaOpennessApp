@@ -74,9 +74,11 @@ namespace TiaOpennessApp.Services
             {
                 if (module.ModuleName.Length == 0)
                     continue;
-                if (!IsValidTiaName(module.ModuleName))
+                // Same rule as device names: extraction keeps TIA's own module names ("05PN_6",
+                // "DI 16x24VDC ST_1"), which the program's hardware constants are built from.
+                if (!IsValidVisibleDeviceName(module.ModuleName))
                     Error("Modules", module.Device + " / " + module.ModuleName,
-                        "Nom TIA invàlid: ha de començar per lletra i contenir només lletres, dígits o guions baixos.");
+                        "Nom de mòdul TIA invàlid: no pot contenir salts de línia ni caràcters de control i ha de tenir entre 1 i 128 caràcters.");
             }
 
             foreach (var subnet in doc.Subnets)
@@ -544,25 +546,9 @@ namespace TiaOpennessApp.Services
             _report.Issues.Add(new ValidationIssue { Level = ParseIssueLevel.Warning, Section = section, Item = item, Message = message });
         }
 
-        internal static bool IsValidTiaName(string name)
-        {
-            if (name.Length == 0 || name.Length > 128)
-                return false;
-            if (!char.IsLetter(name[0]))
-                return false;
-            for (int i = 1; i < name.Length; i++)
-            {
-                char c = name[i];
-                if (!char.IsLetterOrDigit(c) && c != '_')
-                    return false;
-            }
-            return true;
-        }
-
         /// <summary>
-        /// Validacio per al <b>nom visible</b> d'un dispositiu. Es mes permesiva que
-        /// <see cref="IsValidTiaName"/> perque TIA assigna per defecte noms amb espais,
-        /// barres i guions (p. ex. "ET 200SP station_1", "S7-1500/ET200MP station_1").
+        /// Validacio per al <b>nom visible</b> d'un dispositiu o mòdul. TIA admet noms amb espais,
+        /// barres i guions (p. ex. "ET 200SP station_1", "S7-1500/ET200MP station_1", "BA 2xRJ45").
         /// Només es rebutgen caracters de control i longituds fora de 1..128.
         /// </summary>
         internal static bool IsValidVisibleDeviceName(string name)
