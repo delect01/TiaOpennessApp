@@ -1433,6 +1433,9 @@ namespace TiaOpennessApp
                 return null;
             }
 
+            foreach (string renamed in KitInstanceService.UseDeviceNamesForHeadModules(doc))
+                Console.WriteLine($"  Head module {renamed}");
+
             string projectFolder = Path.GetDirectoryName(fullDb)!;
             List<CatalogEntry> catalog = ApprovalService.GenerationCatalog(approved);
             ValidationReport validation = new ValidationService(catalog, projectFolder).Validate(doc);

@@ -157,7 +157,13 @@ namespace TiaOpennessApp.Services
                         errors.Add($"Tag '{tag.Name}' would become '{renamed}', which already exists.");
                 }
             }
-            if (errors.Count > 0 || oldName == newName)
+            // TIA shows a station by its head module (CPU / IM): it takes the device name too.
+            DeviceSpec? renamedDevice = doc.Devices.FirstOrDefault(d => Same(d.DeviceName, oldName));
+            string? head = renamedDevice == null ? null
+                : KitInstanceService.HeadModuleName(doc.Modules.Where(m => Same(m.Device, oldName)), renamedDevice.TypeKey);
+            string? headAfterReplace = head?.Replace(oldName, newName);
+            bool headDiffers = headAfterReplace != null && headAfterReplace != newName;
+            if (errors.Count > 0 || (oldName == newName && !headDiffers))
                 return errors;
 
             using (SqliteConnection db = ProjectDatabase.Open(projectDb))
@@ -171,6 +177,12 @@ namespace TiaOpennessApp.Services
                 Exec(db, tx, "UPDATE interfaces SET pn_device_name = @b WHERE device = @b AND pn_device_name = @a;", oldName.ToLowerInvariant(), newName.ToLowerInvariant());
                 if (renameTags)
                     Exec(db, tx, "UPDATE io_tags SET name = REPLACE(name, @a, @b) WHERE io_device = @b;", oldName, newName);
+                if (headDiffers)
+                {
+                    Exec(db, tx, "UPDATE modules SET module_name = @b WHERE device = @b AND module_name = @a;", headAfterReplace!, newName);
+                    Exec(db, tx, "UPDATE module_addresses SET module_name = CASE WHEN module_name = @a THEN @b ELSE module_name END, sub_module_name = CASE WHEN sub_module_name = @a THEN @b ELSE sub_module_name END WHERE device = @b;", headAfterReplace!, newName);
+                    Exec(db, tx, "UPDATE io_tags SET module_name = CASE WHEN module_name = @a THEN @b ELSE module_name END, sub_module_name = CASE WHEN sub_module_name = @a THEN @b ELSE sub_module_name END WHERE io_device = @b;", headAfterReplace!, newName);
+                }
                 tx.Commit();
             }
             SqliteConnection.ClearAllPools();

@@ -32,7 +32,6 @@ namespace TiaOpennessApp.Services
             IReadOnlyDictionary<string, string>? rootItemNames = null)
         {
             var results = new List<DeviceGenerationItemReport>();
-            DeviceComposition devices = _project.Devices;
 
             foreach (var spec in deviceSpecs)
             {
@@ -70,7 +69,7 @@ namespace TiaOpennessApp.Services
                     {
                         try
                         {
-                            device = devices.CreateWithItem(identifier, itemName, spec.DeviceName);
+                            device = CreateInRightGroup(identifier, itemName, spec.DeviceName);
                             break;
                         }
                         catch (Exception ex)
@@ -92,6 +91,31 @@ namespace TiaOpennessApp.Services
                 results.Add(report);
             }
             return results;
+        }
+
+        /// <summary>
+        /// I/O devices (ET 200SP, drives…) go to "Ungrouped devices", as TIA does and as the GSD devices
+        /// imported from AML; devices with software (PLC, HMI) stay at the top level. The kind is known
+        /// only after creation: a device with software created in the ungrouped group is recreated at the top.
+        /// </summary>
+        private Device CreateInRightGroup(string identifier, string itemName, string deviceName)
+        {
+            Device? ungrouped = null;
+            try
+            {
+                ungrouped = _project.UngroupedDevicesGroup.Devices.CreateWithItem(identifier, itemName, deviceName);
+            }
+            catch (EngineeringException)
+            {
+                // Not allowed there: create it at the top level.
+            }
+            if (ungrouped != null)
+            {
+                if (TagsExportService.FindSoftwareContainer(ungrouped) == null)
+                    return ungrouped;
+                ungrouped.Delete();
+            }
+            return _project.Devices.CreateWithItem(identifier, itemName, deviceName);
         }
 
         private static string DeviceNameToItemName(DeviceSpec spec, IReadOnlyDictionary<string, string>? rootItemNames)

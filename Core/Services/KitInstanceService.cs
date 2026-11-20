@@ -101,9 +101,17 @@ namespace TiaOpennessApp.Services
                 Comment = m.Comment,
             }).ToList();
 
+            // TIA shows a station by its head module's name (CPU / IM): the head module takes the
+            // device name, also in kits that stored the original module name (e.g. CPU82, M_05PN).
+            string? headName = HeadModuleName(modules, kit.DeviceTypeKey);
+            string Item(string moduleName) =>
+                headName != null && Same(moduleName, headName) ? name : moduleName;
+            foreach (ModuleSpec module in modules)
+                module.ModuleName = Item(module.ModuleName);
+
             // (module, submodule) → its ranges, so I and Q of one submodule get the same start.
             var rangeGroups = kit.Addresses
-                .GroupBy(a => (KitService.Expand(a.ModuleName, name), KitService.Expand(a.SubModuleName, name)))
+                .GroupBy(a => (Item(KitService.Expand(a.ModuleName, name)), Item(KitService.Expand(a.SubModuleName, name))))
                 .Select(g => (Module: g.Key.Item1, SubModule: g.Key.Item2, Ranges: g.ToList()))
                 .ToList();
 
@@ -191,8 +199,8 @@ namespace TiaOpennessApp.Services
 
                 foreach (KitTag t in kit.Tags)
                 {
-                    string module = KitService.Expand(t.ModuleName, name);
-                    string subModule = KitService.Expand(t.SubModuleName, name);
+                    string module = Item(KitService.Expand(t.ModuleName, name));
+                    string subModule = Item(KitService.Expand(t.SubModuleName, name));
                     ModuleAddressSpec range = addresses.First(a => Same(a.ModuleName, module) && Same(a.SubModuleName, subModule) && Same(a.IoType, t.IoType));
                     tags.Add(new IoTagSpec
                     {
@@ -222,6 +230,49 @@ namespace TiaOpennessApp.Services
 
             Write(projectDb, catalog, kit, device, modules, interfaces, addresses, tags, result);
             return result;
+        }
+
+        /// <summary>
+        /// Name of the device's head module (the module row of the device's own type: CPU, IM), or null
+        /// when there is none or it is ambiguous (GSD devices have no module rows for the head).
+        /// </summary>
+        public static string? HeadModuleName(IEnumerable<ModuleSpec> deviceModules, string deviceTypeKey)
+        {
+            List<ModuleSpec> heads = deviceModules.Where(m => Same(m.TypeKey, deviceTypeKey)).ToList();
+            return heads.Count == 1 ? heads[0].ModuleName : null;
+        }
+
+        /// <summary>
+        /// For devices created from kits, gives the head module the device name in the document (module,
+        /// I/Q and tag references), so TIA shows the station with the name chosen in the editor. Projects
+        /// made before this rule stored the kit's original head name (e.g. CPU82). Returns "old → new" lines.
+        /// </summary>
+        public static List<string> UseDeviceNamesForHeadModules(GenerationDocument doc)
+        {
+            var renamed = new List<string>();
+            foreach (DeviceSpec device in doc.Devices.Where(d => !string.IsNullOrWhiteSpace(d.KitId)))
+            {
+                string name = device.DeviceName;
+                string? head = HeadModuleName(doc.Modules.Where(m => Same(m.Device, name)), device.TypeKey);
+                if (head == null || head == name
+                    || doc.Modules.Any(m => Same(m.Device, name) && m.ModuleName == name))
+                    continue;
+
+                foreach (ModuleSpec m in doc.Modules.Where(m => Same(m.Device, name) && m.ModuleName == head))
+                    m.ModuleName = name;
+                foreach (ModuleAddressSpec a in doc.ModuleAddresses.Where(a => Same(a.Device, name)))
+                {
+                    if (a.ModuleName == head) a.ModuleName = name;
+                    if (a.SubModuleName == head) a.SubModuleName = name;
+                }
+                foreach (IoTagSpec t in doc.IoTags.Where(t => Same(t.IoDevice, name)))
+                {
+                    if (t.ModuleName == head) t.ModuleName = name;
+                    if (t.SubModuleName == head) t.SubModuleName = name;
+                }
+                renamed.Add($"{name}: {head} → {name}");
+            }
+            return renamed;
         }
 
         private static InterfaceValues ValuesFor(KitCopyRequest request, int index) =>
