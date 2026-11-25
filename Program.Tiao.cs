@@ -234,6 +234,22 @@ namespace TiaOpennessApp
         {
             string projectName = TiaoPaths.ProjectNameFrom(name ?? projectPath);
             string hardwareDb = TiaoPaths.HardwareDb(projectName);
+
+            // The base catalog is read before TIA is opened, so a wrong file fails at once.
+            List<CatalogEntry> baseTypes;
+            try
+            {
+                baseTypes = baseCatalog == null ? new List<CatalogEntry>() : HardwareDbService.LoadCatalogTypes(baseCatalog);
+            }
+            catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is Microsoft.Data.Sqlite.SqliteException)
+            {
+                Console.WriteLine($"ERROR: base catalog: {ex.Message}");
+                Environment.ExitCode = 1;
+                return;
+            }
+            if (baseCatalog != null)
+                Console.WriteLine($"Base catalog: {Path.GetFullPath(baseCatalog)} ({baseTypes.Count} types)");
+
             string workDir = Path.Combine(Path.GetTempPath(), "tiao_hw_" + Guid.NewGuid().ToString("N").Substring(0, 8));
             Directory.CreateDirectory(workDir);
             try
@@ -287,9 +303,7 @@ namespace TiaOpennessApp
                 }
 
                 // Types: those of the given catalog first (keeps its type keys), then any new ones found.
-                List<CatalogEntry> catalog = baseCatalog == null
-                    ? new List<CatalogEntry>()
-                    : HardwareDbService.LoadCatalogTypes(baseCatalog);
+                List<CatalogEntry> catalog = baseTypes;
                 List<CatalogEntry> candidates = CatalogService.GenerateCandidates(devices);
                 catalog = CatalogService.Merge(catalog, candidates);
 
@@ -539,7 +553,15 @@ namespace TiaOpennessApp
             if (!string.IsNullOrWhiteSpace(catalogPath))
             {
                 catalogSource = Path.GetFullPath(catalogPath);
-                types = HardwareDbService.LoadCatalogTypes(catalogSource);
+                try
+                {
+                    types = HardwareDbService.LoadCatalogTypes(catalogSource);
+                }
+                catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is Microsoft.Data.Sqlite.SqliteException)
+                {
+                    Console.WriteLine($"ERROR: catalog: {ex.Message}");
+                    return;
+                }
             }
             else
             {

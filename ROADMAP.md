@@ -765,7 +765,14 @@ source (to be published).
 ### Open
 - IO-Link master ports (ET200eco) and their tags are not imported.
 - ET200SP potential groups (BaseUnit light/dark) are only checked, not generated.
-- TIAO GUI button for the import.
+- The approved catalog's GSD devices AML must contain every MOVI-C controller model used (it is
+  the default reference AML and the generation golden of imported projects): set it again from the
+  TEMPLATE's AML (*Catalog › Files › GSD devices AML…*) and publish.
+
+TIAO: *Hardware › Import an electrical-engineering workbook* (Import / Check only), 2026-11-25.
+Real module sizes (user, 2026-11-25): the catalog GSD AML has only GSD devices, so for the real size
+of Siemens cards the TEMPLATE's golden AML is given as *Reference AML* (sizes are not stored in the
+catalog).
 
 ---
 
@@ -810,3 +817,4 @@ source (to be published).
 | 2026-11-18 | H | **GSD sense referència i adreces de GSD**: (1) les estacions GSD on cap item té order number (SEW DFE12B de GSDML V1.0, MOVI-C UHX25 MC120) quedaven fora de Devices (`sense mòdul root detectable`); ara s'identifiquen pel cap `GSD:.../DAP/...` i el seu TypeName de TIA (`MDX61BDFE12B`, `UHX25-NV50`). (2) Adreces: el mòdul es busca també pel nom sanejat (`M_4Ports_1` = item `4Ports_1` del golden) i el submòdul a tot el dispositiu (IO-Link IFM, encoder SICK); la fase A2 revisa tots els dispositius (també grups/sense grup) i compara rangs sencers en bytes (Length és en bits). TEMPLATE a TIA: extracció 16 dispositius (abans 9), 0 avisos; generació `122/122 adreces`, 382 tags, 0 errors; re-extracció: 122/122 adreces iguals (diferències només de longitud CM IO-Link i noms d'interfície del PLC, ja conegudes). |
 | 2026-11-18 | H | **Kits: comparació i firmware**: `KitMatcher` compara les interfícies per subxarxa + sistema IO (el nom depèn de l'idioma de TIA o d'un canvi de nom: "Interfaz PROFINET" / "PROFINET interface" / "CAMPO") i el mòdul cap (CPU, IM, DAP: tipus = tipus de l'estació) per slot + tipus, no pel nom; firmware "V1,7" = "V1.7". L'extracció llegeix el firmware de l'equip a TIA (`FirmwareVersion`) i només si no en té l'agafa de l'identificador del catàleg, i només si sembla una versió (abans "16O" d'un GSD). TEMPLATE contra el catàleg aprovat V1.0.4: Robot1/Robot2 enllaçats; queden diferències reals (PLC V3.1 vs kit V3.0, IM155 V6.2 vs V4.2, rangs F-DI, CM 4xIO-Link, UFR amb 03 process data words) i 9 equips de tipus sense kit. Fix també a TIAO New kit: ofereix afegir al catàleg els tipus del projecte que hi falten. |
 | 2026-11-25 | X | **Importació del full d'enginyeria elèctrica** (`--import-engineering`): estacions ET200SP/ET200eco, CPU i interfícies, controladors SEW MOVI-C amb eixos i mòduls PROFIsafe (perfils apresos de l'AML de referència), bundles IM, adreces dels eixos (PD des de 800, F des de 500), mida real dels mòduls, comprovacions amb `full!cel·la`. Correccions del generador: còpia GSD sense mòduls aliens, ET200eco pel cap, F-DQ amb Q acoblada, fase A2, nom PN. ENGINYERIA.xlsx → 0 errors → TIA: 6 dispositius, 104 mòduls, 174 adreces, 412 tags, 0 errors; re-extracció igual al full. 4 tipus SEW afegits al catàleg font. |
+| 2026-11-25 | X | **TIAO: botó d'importació del full d'enginyeria** (*Hardware › Import an electrical-engineering workbook*: full, nom de projecte, AML de referència, inici de les adreces dels eixos; *Import workbook* / *Check only*; CSV a `<P>\Csv`). Prova completa amb el catàleg 1.0.5 (AML GSD nou amb UHX65) i sense AML de la TEMPLATE: importació 0 errors, generació a TIA 174 adreces / 412 tags / 0 errors. **Catàleg base d'`--extract-hardware`**: accepta també la base de dades de hardware d'un projecte (abans petava amb `no such table: types` després de tota la feina a TIA) i es llegeix abans d'obrir TIA. |

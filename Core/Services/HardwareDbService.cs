@@ -126,15 +126,63 @@ namespace TiaOpennessApp.Services
             }
         }
 
-        /// <summary>Types of a catalog: from a .db (catalog source) or a Catalog.csv.</summary>
+        /// <summary>
+        /// Types of a catalog: from a catalog .db (source or published), a project hardware .db (the
+        /// types it uses) or a Catalog.csv. Throws <see cref="InvalidDataException"/> for another .db.
+        /// </summary>
         public static List<CatalogEntry> LoadCatalogTypes(string catalogPath)
         {
-            if (catalogPath.EndsWith(TiaoPaths.DbExtension, StringComparison.OrdinalIgnoreCase))
+            if (!File.Exists(catalogPath))
+                throw new FileNotFoundException($"Catalog not found: {catalogPath}", catalogPath);
+            if (!catalogPath.EndsWith(TiaoPaths.DbExtension, StringComparison.OrdinalIgnoreCase))
+                return CatalogService.Load(catalogPath);
+
+            using (var db = CatalogDatabase.OpenReadOnly(catalogPath))
             {
-                using (var db = CatalogDatabase.OpenReadOnly(catalogPath))
+                if (HasTable(db, "types"))
                     return CatalogDatabase.LoadTypes(db);
+                if (HasTable(db, "catalog") && HasTable(db, "devices"))
+                    return HardwareDbTypes(db);
             }
-            return CatalogService.Load(catalogPath);
+            throw new InvalidDataException(
+                $"{catalogPath} is neither a catalog database nor a project hardware database (no types).");
+        }
+
+        private static bool HasTable(Microsoft.Data.Sqlite.SqliteConnection db, string table)
+        {
+            using (var command = db.CreateCommand())
+            {
+                command.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = @t;";
+                command.Parameters.AddWithValue("@t", table);
+                return Convert.ToInt64(command.ExecuteScalar()) > 0;
+            }
+        }
+
+        /// <summary>The "catalog" table of a project hardware database.</summary>
+        private static List<CatalogEntry> HardwareDbTypes(Microsoft.Data.Sqlite.SqliteConnection db)
+        {
+            var types = new List<CatalogEntry>();
+            using (var command = db.CreateCommand())
+            {
+                command.CommandText = "SELECT type_key, mlfb, tia_version, description, role, identifier FROM catalog ORDER BY rowid;";
+                using (var reader = command.ExecuteReader())
+                {
+                    string Text(int i) => reader.IsDBNull(i) ? string.Empty : Convert.ToString(reader.GetValue(i)) ?? string.Empty;
+                    while (reader.Read())
+                    {
+                        types.Add(new CatalogEntry
+                        {
+                            TypeKey = Text(0),
+                            Mlfb = Text(1),
+                            TiaVersion = Text(2),
+                            Description = Text(3),
+                            Role = string.Equals(Text(4), "Root", StringComparison.OrdinalIgnoreCase) ? CatalogItemRole.Root : CatalogItemRole.Module,
+                            Identifier = Text(5),
+                        });
+                    }
+                }
+            }
+            return types;
         }
 
         // ------------------------------------------------------------------ helpers

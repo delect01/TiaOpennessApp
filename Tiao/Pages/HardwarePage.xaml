@@ -37,6 +37,46 @@
             </Grid>
         </Border>
 
+        <!-- Import an engineering workbook -->
+        <TextBlock Text="Import an electrical-engineering workbook" Style="{StaticResource SectionHeader}" />
+        <Border Style="{StaticResource Card}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                </Grid.RowDefinitions>
+                <TextBlock Text="Workbook (.xlsx)" Style="{StaticResource FieldLabel}" />
+                <TextBox Grid.Column="1" x:Name="WorkbookBox" TextChanged="WorkbookBox_TextChanged"
+                         ToolTip="The hardware workbook of the electrical-engineering department (an .xls must be saved as .xlsx first)" />
+                <Button Grid.Column="2" Content="…" Click="BrowseWorkbook_Click" Margin="6,0,0,0" />
+
+                <TextBlock Grid.Row="1" Text="Project name" Style="{StaticResource FieldLabel}" />
+                <TextBox Grid.Row="1" Grid.Column="1" x:Name="WorkbookNameBox" ToolTip="Folder name under the data root (default: the workbook name)" />
+
+                <TextBlock Grid.Row="2" Text="Reference AML" Style="{StaticResource FieldLabel}" />
+                <TextBox Grid.Row="2" Grid.Column="1" x:Name="ReferenceAmlBox"
+                         ToolTip="Optional: the golden AML of a template project (e.g. &lt;TEMPLATE&gt;\Hardware\TEMPLATE.aml). It gives the SEW MOVI-C controller layouts and the real I/O size of each module. Empty = the approved catalog's GSD devices AML." />
+                <Button Grid.Row="2" Grid.Column="2" Content="…" Click="BrowseReferenceAml_Click" Margin="6,0,0,0" />
+
+                <TextBlock Grid.Row="3" Text="SEW axis addresses" Style="{StaticResource FieldLabel}" />
+                <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Margin="0,6">
+                    <TextBlock Text="Process data from byte" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <TextBox x:Name="AxisStartBox" Width="60" ToolTip="First byte of the axes' process data (%IW/%QW). Empty = TIA assigns them." />
+                    <TextBlock Text="PROFIsafe modules from byte" VerticalAlignment="Center" Margin="16,0,6,0" />
+                    <TextBox x:Name="SafetyStartBox" Width="60" ToolTip="First byte of the axes' PROFIsafe modules. Empty = TIA assigns them." />
+                </StackPanel>
+
+                <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Margin="0,6,0,0">
+                    <Button x:Name="ImportWorkbookButton" Content="Import workbook" Style="{StaticResource PrimaryButton}" Click="ImportWorkbook_Click" />
+                    <Button x:Name="CheckWorkbookButton" Content="Check only" Click="CheckWorkbook_Click" Margin="6,0,0,0"
+                            ToolTip="Reads the workbook and lists the errors (sheet!cell) without writing anything" />
+                    <TextBlock x:Name="WorkbookHint" Style="{StaticResource SecondaryText}" VerticalAlignment="Center" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
         <!-- Generate -->
         <TextBlock Text="Generate a TIA project" Style="{StaticResource SectionHeader}" />
         <Border Style="{StaticResource Card}">

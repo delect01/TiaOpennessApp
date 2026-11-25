@@ -827,7 +827,10 @@ TiaOpennessApp --csv-to-hardware <directoriCsv> <P|hardware.db> [--catalog=<Cata
 
 - **`--extract-hardware`**: obre el projecte i escriu `<P>\Hardware\<P>.db` (`<P>` = nom
   del `.ap21`, o `--name`). Els tipus de hardware es prenen de `--catalog` (si es
-  dona, se'n conserven els noms de tipus) i s'hi afegeixen els que falten. També
+  dona, se'n conserven els noms de tipus) i s'hi afegeixen els que falten. `--catalog`
+  pot ser un catàleg `.db` (font o publicat), la base de dades de hardware d'un projecte
+  (p. ex. la mateixa `<P>\Hardware\<P>.db`: se'n fan servir els tipus) o un `Catalog.csv`.
+  Es llegeix abans d'obrir TIA: si el fitxer no existeix o no té tipus, s'atura de seguida. També
   exporta el projecte a `<P>\Hardware\<P>.aml` (golden CAx), que la generació fa servir
   per recrear els dispositius GSD; `--no-golden` se'l salta. Els blocs de programa
   no s'hi inclouen (van a `Program\`, fase R2).
@@ -880,7 +883,8 @@ el converteix en la base de dades de hardware d'un projecte. Després es genera 
 - **Noms**: estacions `PN<octet>` (`PN03`), targetes `PN03_<n>` a l'slot n, nom PN `pn03`, taula de
   tags = nom de l'estació; interfícies de la CPU `PROFINET interface_1/_2`; controladors amb el nom
   de SEW COM (`122PN`, IP .122 a la subxarxa de camp de la CPU).
-- **`--catalog`**: tipus per resoldre les referències (MLFB). Per defecte, el catàleg aprovat.
+- **`--catalog`**: tipus per resoldre les referències (MLFB): catàleg `.db`, base de dades de
+  hardware d'un projecte o `Catalog.csv`. Per defecte, el catàleg aprovat.
 - **`--reference-aml`**: AML d'un projecte de referència (la TEMPLATE extreta amb
   `--extract-hardware`). D'aquí s'aprenen la distribució dels controladors MOVI-C (slots de
   seguretat i tipus de mòduls de cada model) i la mida real d'entrada/sortida de cada tipus de
@@ -904,6 +908,8 @@ el converteix en la base de dades de hardware d'un projecte. Després es genera 
 - **Sortida**: sense errors, escriu els CSV (a `--csv` o a `<db>\<nom>_engineering_csv`) i la base
   de dades. `--dry-run` només informa.
 - **No s'importen encara**: els ports IO-Link (ET200eco) i els grups de potencial de l'ET200SP.
+- **A TIAO**: *Hardware › Import an electrical-engineering workbook* (*Import workbook* /
+  *Check only* = `--dry-run`). Escriu a `<P>\Hardware\<P>.db` i els CSV a `<P>\Csv\`.
 
 ---
 
