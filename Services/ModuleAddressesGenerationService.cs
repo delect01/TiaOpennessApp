@@ -50,7 +50,10 @@ namespace TiaOpennessApp.Services
                 return reports;
 
             var pending = new List<(ModuleAddressGenerationItemReport Report, Address Address, int Target)>();
-            var targetSet = new HashSet<(char Area, int Start)>();
+            // Addresses of the documents already at their value: phase A2 must not move them. Any other
+            // address in a target range is moved, even when it happens to start at a target value
+            // (e.g. a drive module TIA placed at I541, the start of an ET 200SP card).
+            var alreadyAtTarget = new HashSet<Address>(new ReferenceComparer<Address>());
 
             // Pass 1: resoldre totes les adreces i recollir objectius i pendents.
             // L'espai d'adreces I/Q pot ser compartit entre dispositius, així que
@@ -86,12 +89,11 @@ namespace TiaOpennessApp.Services
                             continue;
                         }
 
-                        targetSet.Add((FirstChar(spec.IoType), spec.StartAddress));
-
                         // Length és read-only a l'API (el fixa el tipus de mòdul);
                         // només StartAddress és ajustable.
                         if (SafeNumber(resolution.Address!.StartAddress) == spec.StartAddress)
                         {
+                            alreadyAtTarget.Add(resolution.Address!);
                             report.Applied = true;
                             report.Message = "ja coincidia";
                             continue;
@@ -118,9 +120,16 @@ namespace TiaOpennessApp.Services
             // totes les adreces pendents per alliberar el bloc dens auto-assignat.
             if (pending.Count > 0)
                 Console.WriteLine($"  Fase A: alliberant {pending.Count} adreça(es)...");
+            // Adreces de només lectura: la sortida d'alguns mòduls F (F-DQ 6DB01) va acoblada a
+            // l'entrada; es comprova al final que hagi seguit la seva entrada.
+            var coupled = new HashSet<ModuleAddressGenerationItemReport>(new ReferenceComparer<ModuleAddressGenerationItemReport>());
             foreach (var (report, address, _) in pending)
             {
-                if (!TryParkAddress(address))
+                if (TryParkAddress(address))
+                    continue;
+                if (LastParkError != null && LastParkError.IndexOf("read-only", StringComparison.OrdinalIgnoreCase) >= 0)
+                    coupled.Add(report);
+                else
                     report.Error = $"No s'ha pogut moure l'adreça de '{report.ModuleName}' a la zona temporal: {LastParkError}";
             }
 
@@ -134,7 +143,7 @@ namespace TiaOpennessApp.Services
                 Console.WriteLine($"  Fase A2: revisant {allAddresses.Count} adreces del projecte per col·lisions...");
             foreach (Address occupied in allAddresses)
             {
-                if (pendingSet.Contains(occupied))
+                if (pendingSet.Contains(occupied) || alreadyAtTarget.Contains(occupied))
                     continue;
 
                 char area = IoTypeOf(occupied.IoType);
@@ -142,8 +151,6 @@ namespace TiaOpennessApp.Services
                     continue;
 
                 int occStart = SafeNumber(occupied.StartAddress);
-                if (targetSet.Contains((area, occStart)))
-                    continue;
 
                 // Address.Length is in bits: compare whole byte ranges, not only the first byte.
                 int occLen = Bytes(SafeNumber(occupied.Length));
@@ -159,7 +166,7 @@ namespace TiaOpennessApp.Services
                 Console.WriteLine("  Fase B: assignant les adreces finals...");
             foreach (var (report, address, target) in pending)
             {
-                if (report.Error != null)
+                if (report.Error != null || coupled.Contains(report))
                     continue;
 
                 try
@@ -180,6 +187,20 @@ namespace TiaOpennessApp.Services
                 catch (Exception ex)
                 {
                     report.Error = ex.Message;
+                }
+            }
+
+            foreach (var (report, address, target) in pending.Where(p => coupled.Contains(p.Report)))
+            {
+                int actual = SafeNumber(address.StartAddress);
+                if (actual == target)
+                {
+                    report.Applied = true;
+                    report.Message = "acoblada a l'entrada (només lectura), coincideix";
+                }
+                else
+                {
+                    report.Error = $"Adreça {report.IoType} de només lectura (acoblada a l'entrada a TIA): és {actual}, s'esperava {target}.";
                 }
             }
 

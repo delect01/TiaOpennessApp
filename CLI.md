@@ -66,6 +66,7 @@ dotnet run -- <command> [arguments...]
 | `--extract-catalog` | Afegeix els tipus de hardware d'un projecte TIA a `Catalog\<C>.db` |
 | `--hardware-to-csv` | Converteix `<P>\Hardware\<P>.db` als CSV a `<P>\Csv\` |
 | `--csv-to-hardware` | Converteix una carpeta de CSV a `<P>\Hardware\<P>.db` |
+| `--import-engineering` | Llegeix el full Excel d'enginyeria elèctrica, n'informa dels errors (`full!cel·la`) i, si no n'hi ha, escriu `<P>\Hardware\<P>.db` |
 | `--extract-program` | Extreu blocs, UDT i taules de variables d'un projecte TIA a `<P>\Program\` (`ProgramBlocks.db` + XML) |
 | `--generate-program` | Importa el programa de `<P>\Program\` en una còpia d'un projecte plantilla |
 | `--program-info` | Mostra l'estructura de `ProgramBlocks.db` i comprova els XML |
@@ -857,6 +858,52 @@ TiaOpennessApp --catalog-set-gsd-aml <source.db> <P|export.aml>
   `ModuleAddresses`, `IoTags`, `Blocks` si n'hi ha, i `Catalog.csv`) a `<P>\Csv\`.
 - **`--csv-to-hardware`**: el procés invers. La base de dades nova només substitueix
   l'existent si la importació va bé; l'anterior es conserva com a `<P>.db.bak`.
+
+---
+
+## 23e. Full d'enginyeria elèctrica: `--import-engineering`
+
+```
+TiaOpennessApp --import-engineering <full.xlsx> <P|hardware.db>
+    [--catalog=<catàleg.db|Catalog.csv>] [--reference-aml=<fitxer.aml>] [--bundles=<fitxer>]
+    [--axis-start=<byte|tia>] [--safety-start=<byte|tia>] [--csv=<dir>] [--dry-run]
+```
+
+Llegeix el full Excel del departament d'enginyeria elèctrica (format propi, no els CSV de TIAO) i
+el converteix en la base de dades de hardware d'un projecte. Després es genera a TIA amb
+`--generate-hardware` com qualsevol altre projecte. Vegeu ROADMAP, secció X, per al format del full.
+
+- **Què llegeix**: la CPU i les seves interfícies (pestanya on hi ha el bloc `CPU`); cada estació
+  (`CABECERA`): capçal, targetes, adreces inicials i senyals (I/O tags); els controladors SEW
+  (pestanyes `MOTORS` i `SEW COM`): un mòdul de dades de procés per eix (MDX90A = 8 paraules,
+  MCX91A = 5) i un mòdul PROFIsafe per a cada eix amb `CSB`.
+- **Noms**: estacions `PN<octet>` (`PN03`), targetes `PN03_<n>` a l'slot n, nom PN `pn03`, taula de
+  tags = nom de l'estació; interfícies de la CPU `PROFINET interface_1/_2`; controladors amb el nom
+  de SEW COM (`122PN`, IP .122 a la subxarxa de camp de la CPU).
+- **`--catalog`**: tipus per resoldre les referències (MLFB). Per defecte, el catàleg aprovat.
+- **`--reference-aml`**: AML d'un projecte de referència (la TEMPLATE extreta amb
+  `--extract-hardware`). D'aquí s'aprenen la distribució dels controladors MOVI-C (slots de
+  seguretat i tipus de mòduls de cada model) i la mida real d'entrada/sortida de cada tipus de
+  mòdul. Per defecte, l'AML de dispositius GSD del catàleg aprovat.
+- **Bundles**: un codi de compra que agrupa diversos mòduls es desglossa. Ja hi ha
+  `6ES7155-6AA00/01/02-0BN0` (IM 155-6PN ST + server module + BA 2xRJ45). Per afegir-ne més,
+  `--bundles=<fitxer>` amb una línia per bundle: `bundle; capçal; component; component…`
+  (`#` = comentari).
+- **Adreces**: l'inici de cada targeta és el del full; la longitud és la mida real del mòdul (si el
+  full en diu una altra, surt com a informació). Els eixos SEW no tenen adreça al full: les dades de
+  procés van des del byte 800 (`--axis-start`) i els mòduls PROFIsafe des del 500
+  (`--safety-start`), en l'ordre de SEW COM, amb la mateixa adreça d'entrada i sortida, saltant els
+  rangs ocupats. Amb `tia` les col·loca TIA.
+- **Comprovacions** (error = no s'escriu res): E/S contra adreça, etiqueta contra adreça, adreça
+  dins dels bytes de la targeta, símbols / adreces / IP repetits, IP dins de la subxarxa de la CPU,
+  targetes consecutives, primera targeta ET200SP amb BaseUnit clara, ordre del cable a SEW COM,
+  referències que no són al catàleg, adreces que se solapen. Cada error indica `full!cel·la`.
+- **Tipus nous**: els mòduls GSD dels eixos que no són al catàleg es creen i es llisten com a
+  `NEW TYPE`; s'han d'afegir al catàleg font i publicar (`--catalog-source-init <Catalog.db> <csv>`
+  amb el `Catalog.csv` generat, o *Catalog › Import types from CSV…* a TIAO).
+- **Sortida**: sense errors, escriu els CSV (a `--csv` o a `<db>\<nom>_engineering_csv`) i la base
+  de dades. `--dry-run` només informa.
+- **No s'importen encara**: els ports IO-Link (ET200eco) i els grups de potencial de l'ET200SP.
 
 ---
 

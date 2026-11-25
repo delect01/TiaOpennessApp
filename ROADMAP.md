@@ -27,6 +27,7 @@
 | P8 - Interfaces and IPs | Done | Yes |
 | P9 - Full flow + auto-comparison | Done | Yes |
 | D3 - I/O tags + hardware address map | Done | Yes |
+| X - Engineering workbook import | Done (generation verified in TIA) | Pending user test |
 | F10+ - Future work | Pending | - |
 
 ---
@@ -707,6 +708,67 @@ PLC tags and global DBs used by a package are listed as **external requirements*
 
 ---
 
+## X - Electrical-engineering workbook import (2026-11-23)
+
+Goal: turn the hardware workbook of the electrical-engineering department (its own format, not the
+TIAO CSVs) into a project hardware database, then generate a correct TIA hardware project from it.
+CLI: `--import-engineering` (see CLI.md 23e). Code: `Core/Services/EngineeringExcelReader.cs`,
+`Core/Services/MoviCControllerProfiles.cs`.
+
+### Workbook format (all workbooks share it)
+- **Station sheets** (AE82, 82PUP, 82C1_DC…): optional `CPU` block (name, MLFB, one `DIRECCIÓN` /
+  `MASCARA` / `GATEWAY` group per interface, subnet name in column I); `CABECERA` row with the head
+  MLFB and, below, the cabinet name and the station IP; `TARJETA n` rows with the card and BaseUnit
+  MLFBs; `BYTE` / `BYTE IN` / `BYTE OUT` rows with the start bytes; signal rows (E/S, bit, address,
+  symbol, @PLC, label `<octet><area><byte>.<bit>`, description).
+- **MOTORS**: one row per drive (`V/F-SERVO` name, `MODELO`, `TARJETA BUS` = controller + axis).
+- **SEW COM**: controller names (`CABECERA n` + name) and the cable order of the axes.
+- Cached formula values are read (the workbook has external links); `.xls` must be saved as `.xlsx`.
+
+### Decisions
+- **Names (user, 2026-11-25)**: stations `PN<last IP octet>` (`PN03`), as in the TEMPLATE; head
+  module = device name; cards `<device>_<n>` in slot n; PN name `pn03`; tag table = device name;
+  CPU interfaces as in the TEMPLATE (`PROFINET interface_1/_2`, PN name
+  `<cpu>.profinet-interface_n`); SEW controllers named as in SEW COM (`122PN`, IP .122 on the CPU
+  field subnet).
+- **Bundles (user)**: `6ES7155-6AA0x-0BN0` = IM 155-6PN ST `6AU0x` + server module `6PA00` (slot
+  after the last card, `Server module_1`) + BA 2xRJ45 `6AR00`. AA01/AA02 contents assumed by
+  analogy. More bundles: `--bundles=<file>`.
+- **Drives (user)**: MDX90A = 8 PD words, MCX91A = 5; axes whose model contains `CSB` get a
+  PROFIsafe module. Controller layouts are learned from the reference AML (UHX25: safety slots 1-8,
+  UHX45: 1-16, UHX65: 1-24; PD module and PROFIsafe module types differ).
+- **Axis addresses (user, 2026-11-25)**: process data from byte 800, PROFIsafe modules from byte 500,
+  in SEW COM order, input = output start, skipping ranges in use (`--axis-start`, `--safety-start`,
+  `tia` = left to TIA).
+- **Module sizes (user, 2026-11-25)**: the address length is the module's real size (from the
+  reference AML); the workbook gives only the start. Overlaps are errors.
+- **Checks**: E/S vs address, label vs address, address inside the card's bytes, duplicate
+  symbols / addresses / IPs, IP in the CPU subnet, consecutive cards, first ET200SP card on a light
+  BaseUnit, SEW COM cable order. Errors → nothing is written.
+
+### Generator fixes found with it (2026-11-25)
+- GSD device copied in the golden AML keeps only the modules the new device has (a MOVI-C
+  controller copied from MC122 no longer brings its axis modules).
+- ET 200eco station type without identifier is created through its head module's identifier.
+- PROFIsafe modules whose output address is read-only (coupled to the input): checked after the
+  input is set.
+- Address phase A2 moves any address in a target range unless it belongs to a module of the
+  documents already at its value (a drive module at I541 was skipped before).
+- PN device name: `PnDeviceNameAutoGeneration` is switched off before writing `PnDeviceName`.
+
+### Result
+ENGINYERIA.xlsx (CPU82, PN03, PN10 ET200eco, PN25, 122PN UHX65 with 23 axes, 123PN UHX25 with 7)
+→ 0 errors → TIA: 6 devices, 104 modules plugged, 174 addresses, 412 tags, 0 errors; re-extraction:
+addresses and tags equal to the workbook. The 4 SEW module types were added to the admin catalog
+source (to be published).
+
+### Open
+- IO-Link master ports (ET200eco) and their tags are not imported.
+- ET200SP potential groups (BaseUnit light/dark) are only checked, not generated.
+- TIAO GUI button for the import.
+
+---
+
 ## Change log
 
 | Date | Phase | Change |
@@ -747,3 +809,4 @@ PLC tags and global DBs used by a package are listed as **external requirements*
 | 2026-09-22 | D4 | **Golden AML al menú interactiu**: l'opció `3. Generate project from documents` ara resol el golden abans de generar: (a) si hi ha projecte obert a la connexió (menú 1) l'exporta automàticament a `%TEMP%\golden_menu_<name>_<time>.aml` (via `CaxTransferService.ExportProject`) i tanca el projecte abans d'obrir el sandbox; (b) si no, prompt "Golden AML path (buit = sense importar GSD)" persistent a la nova clau `Import:GoldenAmlPath` (helper `ReadOptionalValue`). `TiaConnection.HasOpenProject` nou per detectar el projecte obert. Build 0 errors / 0 warnings. |
 | 2026-11-18 | H | **GSD sense referència i adreces de GSD**: (1) les estacions GSD on cap item té order number (SEW DFE12B de GSDML V1.0, MOVI-C UHX25 MC120) quedaven fora de Devices (`sense mòdul root detectable`); ara s'identifiquen pel cap `GSD:.../DAP/...` i el seu TypeName de TIA (`MDX61BDFE12B`, `UHX25-NV50`). (2) Adreces: el mòdul es busca també pel nom sanejat (`M_4Ports_1` = item `4Ports_1` del golden) i el submòdul a tot el dispositiu (IO-Link IFM, encoder SICK); la fase A2 revisa tots els dispositius (també grups/sense grup) i compara rangs sencers en bytes (Length és en bits). TEMPLATE a TIA: extracció 16 dispositius (abans 9), 0 avisos; generació `122/122 adreces`, 382 tags, 0 errors; re-extracció: 122/122 adreces iguals (diferències només de longitud CM IO-Link i noms d'interfície del PLC, ja conegudes). |
 | 2026-11-18 | H | **Kits: comparació i firmware**: `KitMatcher` compara les interfícies per subxarxa + sistema IO (el nom depèn de l'idioma de TIA o d'un canvi de nom: "Interfaz PROFINET" / "PROFINET interface" / "CAMPO") i el mòdul cap (CPU, IM, DAP: tipus = tipus de l'estació) per slot + tipus, no pel nom; firmware "V1,7" = "V1.7". L'extracció llegeix el firmware de l'equip a TIA (`FirmwareVersion`) i només si no en té l'agafa de l'identificador del catàleg, i només si sembla una versió (abans "16O" d'un GSD). TEMPLATE contra el catàleg aprovat V1.0.4: Robot1/Robot2 enllaçats; queden diferències reals (PLC V3.1 vs kit V3.0, IM155 V6.2 vs V4.2, rangs F-DI, CM 4xIO-Link, UFR amb 03 process data words) i 9 equips de tipus sense kit. Fix també a TIAO New kit: ofereix afegir al catàleg els tipus del projecte que hi falten. |
+| 2026-11-25 | X | **Importació del full d'enginyeria elèctrica** (`--import-engineering`): estacions ET200SP/ET200eco, CPU i interfícies, controladors SEW MOVI-C amb eixos i mòduls PROFIsafe (perfils apresos de l'AML de referència), bundles IM, adreces dels eixos (PD des de 800, F des de 500), mida real dels mòduls, comprovacions amb `full!cel·la`. Correccions del generador: còpia GSD sense mòduls aliens, ET200eco pel cap, F-DQ amb Q acoblada, fase A2, nom PN. ENGINYERIA.xlsx → 0 errors → TIA: 6 dispositius, 104 mòduls, 174 adreces, 412 tags, 0 errors; re-extracció igual al full. 4 tipus SEW afegits al catàleg font. |

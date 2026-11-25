@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using TiaOpennessApp.Models;
@@ -71,6 +72,13 @@ namespace TiaOpennessApp
                     if (positional.Length < 2)
                         return Usage("--csv-to-hardware <csvDir> <P|hardware.db> [--catalog=<Catalog.csv>]");
                     CsvToHardware(positional[0], positional[1], Option("catalog"));
+                    return true;
+
+                case "--import-engineering":
+                    if (positional.Length < 2)
+                        return Usage("--import-engineering <workbook.xlsx> <P|hardware.db> [--catalog=<catalog.db|Catalog.csv>] [--reference-aml=<file.aml>] [--bundles=<file>] [--axis-start=<byte|tia>] [--safety-start=<byte|tia>] [--csv=<dir>] [--dry-run]");
+                    ImportEngineering(positional[0], positional[1], Option("catalog"), Option("reference-aml"), Option("bundles"),
+                        Option("axis-start"), Option("safety-start"), Option("csv"), Flag("dry-run"));
                     return true;
 
                 case "--project-info":
@@ -191,6 +199,8 @@ namespace TiaOpennessApp
             Console.WriteLine("  --extract-hardware <project.ap21> [--name=<P>] [--catalog=<db|csv>] [--no-golden]");
             Console.WriteLine("  --generate-hardware <P|db> <targetDir> [name] [--golden=<aml>|--no-golden]");
             Console.WriteLine("  --hardware-to-csv <P|db> [dir]     --csv-to-hardware <dir> <P|db>");
+            Console.WriteLine("  --import-engineering <workbook.xlsx> <P|db> [--catalog=..] [--reference-aml=..] [--bundles=..]");
+            Console.WriteLine("                       [--axis-start=<byte|tia>] [--safety-start=<byte|tia>] [--csv=<dir>] [--dry-run]");
             Console.WriteLine("Program:");
             Console.WriteLine("  --extract-program <project.ap21> [--name=<P>] [--device=<PLC>]");
             Console.WriteLine("  --generate-program <P> <template.ap21> <targetDir> [name] [--override] [--no-compile] [--force]");
@@ -492,6 +502,144 @@ namespace TiaOpennessApp
                 Console.WriteLine($"  ERROR: {error}");
             Console.WriteLine(result.Success ? "Hardware database written." : "Hardware database NOT written (the existing one is unchanged).");
             Environment.ExitCode = result.Success ? 0 : 1;
+        }
+
+        // ------------------------------------------------------------------ engineering workbook -> hardware .db
+
+        /// <summary>
+        /// Reads the electrical-engineering workbook, reports every inconsistency (sheet!row) and, when
+        /// it has no errors, writes the CSV documents and builds the project's hardware database.
+        /// </summary>
+        /// <summary>"--x=850" → 850, "--x=tia" → null (TIA assigns), absent → the default.</summary>
+        private static bool TryAddressStart(string? text, int? fallback, string option, out int? value)
+        {
+            value = fallback;
+            if (string.IsNullOrWhiteSpace(text))
+                return true;
+            if (text!.Trim().Equals("tia", StringComparison.OrdinalIgnoreCase))
+            {
+                value = null;
+                return true;
+            }
+            if (int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) && n >= 0)
+            {
+                value = n;
+                return true;
+            }
+            Console.WriteLine($"ERROR: --{option}={text}: expected a byte number or 'tia'.");
+            return false;
+        }
+
+        private static void ImportEngineering(string workbook, string projectOrDb, string? catalogPath, string? referenceAml, string? bundlesPath,
+            string? axisStart, string? safetyStart, string? csvDir, bool dryRun)
+        {
+            Environment.ExitCode = 1;
+            List<CatalogEntry> types;
+            string catalogSource;
+            if (!string.IsNullOrWhiteSpace(catalogPath))
+            {
+                catalogSource = Path.GetFullPath(catalogPath);
+                types = HardwareDbService.LoadCatalogTypes(catalogSource);
+            }
+            else
+            {
+                string? root = TiaoSettings.Load().ApprovedCatalogRoot;
+                if (string.IsNullOrWhiteSpace(root))
+                {
+                    Console.WriteLine("ERROR: no catalog: pass --catalog=<catalog.db|Catalog.csv> or configure the approved catalog.");
+                    return;
+                }
+                ApprovedCatalog approved = ApprovedCatalog.Load(root!);
+                catalogSource = approved.PackageDir;
+                types = approved.Types;
+                referenceAml ??= GsdAmlLibrary.PackagePath(approved.PackageDir);
+            }
+
+            var options = new EngineeringExcelReader.Options { Catalog = types };
+            if (!string.IsNullOrWhiteSpace(bundlesPath))
+                EngineeringExcelReader.LoadBundles(bundlesPath!, options.Bundles);
+            foreach (var b in options.Bundles)
+                Console.WriteLine($"Bundle: {b.Key} = {string.Join(" + ", b.Value)}");
+            if (!TryAddressStart(axisStart, options.AxisAddressStart, "axis-start", out int? axisFirst)
+                || !TryAddressStart(safetyStart, options.SafetyAddressStart, "safety-start", out int? safetyFirst))
+                return;
+            options.AxisAddressStart = axisFirst;
+            options.SafetyAddressStart = safetyFirst;
+            Console.WriteLine($"Axis addresses: process data from {(axisFirst?.ToString(CultureInfo.InvariantCulture) ?? "TIA")}, "
+                + $"safety modules from {(safetyFirst?.ToString(CultureInfo.InvariantCulture) ?? "TIA")}");
+            if (!string.IsNullOrWhiteSpace(referenceAml))
+            {
+                options.Controllers = MoviCControllerProfiles.FromAml(referenceAml!);
+                options.ModuleSizes = MoviCControllerProfiles.ModuleSizesFromAml(referenceAml!);
+                Console.WriteLine($"Reference AML: {Path.GetFullPath(referenceAml!)} ({options.ModuleSizes.Count} module types with I/O sizes)");
+                foreach (MoviCControllerProfile p in options.Controllers.Values)
+                    Console.WriteLine($"Reference MOVI-C: {p.HeadIdentifier.Substring(p.HeadIdentifier.LastIndexOf('/') + 1)}: "
+                        + $"safety slots 1-{p.SafetySlots}, process data from slot {p.FirstPdSlot} ({string.Format(CultureInfo.InvariantCulture, p.PdPattern, "n")})");
+            }
+
+            Console.WriteLine($"Workbook: {Path.GetFullPath(workbook)}");
+            Console.WriteLine($"Catalog:  {catalogSource} ({types.Count} types)");
+            EngineeringExcelReader.Result read = EngineeringExcelReader.Read(workbook, options);
+            GenerationDocument doc = read.Document;
+
+            Console.WriteLine($"PLC: {read.PlcName}");
+            foreach (string info in read.Info)
+                Console.WriteLine("  " + info);
+            Console.WriteLine($"Devices {doc.Devices.Count}, modules {doc.Modules.Count}, interfaces {doc.Interfaces.Count}, "
+                + $"addresses {doc.ModuleAddresses.Count}, tags {doc.IoTags.Count}");
+            foreach (CatalogEntry created in read.NewTypes)
+                Console.WriteLine($"  NEW TYPE (not in the catalog yet): {created.TypeKey}  {created.Identifier}");
+
+            foreach (ParseIssue issue in read.Issues.OrderByDescending(i => i.Level).ThenBy(i => i.Source).ThenBy(i => i.Row))
+                Console.WriteLine($"  {(issue.Level == ParseIssueLevel.Error ? "ERROR" : "WARN ")} {issue.Source}!{ColumnLetter(issue.Column)}{issue.Row}: {issue.Message}");
+            Console.WriteLine($"{read.Errors} error(s), {read.Warnings} warning(s).");
+
+            if (dryRun)
+            {
+                Console.WriteLine("Dry run: nothing written.");
+                Environment.ExitCode = read.Errors == 0 ? 0 : 1;
+                return;
+            }
+            if (read.Errors > 0)
+            {
+                Console.WriteLine("Hardware database NOT written: fix the errors in the workbook first.");
+                return;
+            }
+
+            string hardwareDb = HardwareDbService.ResolveHardwareDb(projectOrDb);
+            string folder = csvDir != null
+                ? Path.GetFullPath(csvDir)
+                : Path.Combine(Path.GetDirectoryName(hardwareDb)!, Path.GetFileNameWithoutExtension(hardwareDb) + "_engineering_csv");
+            Directory.CreateDirectory(folder);
+            new CsvGenerationWriter(folder).Write(doc);
+            var catalogCsv = read.UsedTypes.Concat(read.NewTypes).GroupBy(t => t.TypeKey, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();
+            CatalogService.Save(Path.Combine(folder, HardwareDbService.CatalogCsvFileName), catalogCsv);
+            Console.WriteLine($"CSV documents: {folder}");
+
+            DbImportResult result = HardwareDbService.FromCsv(folder, hardwareDb, null, Path.GetFullPath(workbook));
+            Console.WriteLine($"Hardware database: {result.DbPath}");
+            foreach (DbTableCount count in result.TableCounts)
+                Console.WriteLine($"  {count.TableName,-20} {count.Count,8}");
+            foreach (string warning in result.Warnings)
+                Console.WriteLine($"  WARN: {warning}");
+            foreach (string error in result.Errors)
+                Console.WriteLine($"  ERROR: {error}");
+            Console.WriteLine(result.Success ? "Hardware database written." : "Hardware database NOT written (the existing one is unchanged).");
+            Environment.ExitCode = result.Success ? 0 : 1;
+        }
+
+        private static string ColumnLetter(int column)
+        {
+            if (column <= 0)
+                return string.Empty;
+            string letters = string.Empty;
+            while (column > 0)
+            {
+                int rem = (column - 1) % 26;
+                letters = (char)('A' + rem) + letters;
+                column = (column - 1) / 26;
+            }
+            return letters;
         }
 
         // ------------------------------------------------------------------ project info (was the console menu)

@@ -97,6 +97,8 @@ namespace TiaOpennessApp.Services
                     .Any(a => (string?)a.Attribute("Name") == "DeviceItemType" && a.Element("Value")?.Value == "HeadModule"));
                 head?.SetAttributeValue("Name", request.NewName);
 
+                RemoveForeignModules(clone, head, request);
+
                 if (!string.IsNullOrWhiteSpace(request.IpAddress))
                 {
                     foreach (XElement address in clone.Descendants("Attribute")
@@ -111,6 +113,32 @@ namespace TiaOpennessApp.Services
 
             doc.Save(outAml);
             return report;
+        }
+
+        /// <summary>
+        /// The copy keeps only the template modules the new device also has: a MOVI-C controller copied
+        /// from another one must not bring that controller's axis modules (they would occupy the slots of
+        /// the new device's own modules, which the module step plugs afterwards). Only when the request
+        /// lists module names besides the head; otherwise the copy keeps every module.
+        /// </summary>
+        private static void RemoveForeignModules(XElement clone, XElement? head, AmlCloneRequest request)
+        {
+            if (head == null || request.ModuleNames == null)
+                return;
+            var wanted = new HashSet<string>(request.ModuleNames, StringComparer.OrdinalIgnoreCase);
+            wanted.Remove(request.NewName);
+            if (wanted.Count == 0)
+                return;
+
+            XElement? rack = head.Parent;
+            if (rack == null)
+                return;
+            foreach (XElement module in rack.Elements("InternalElement").Where(e => e != head).ToList())
+            {
+                string name = (string?)module.Attribute("Name") ?? string.Empty;
+                if (!wanted.Contains(name))
+                    module.Remove();
+            }
         }
 
         private static IEnumerable<XElement> Devices(XDocument doc) =>

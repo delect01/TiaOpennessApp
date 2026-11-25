@@ -65,7 +65,14 @@ namespace TiaOpennessApp.Services
                     Device? device = null;
                     var errors = new List<string>();
 
-                    foreach (string identifier in BuildIdentifiers(entry, spec.Firmware))
+                    // A station type without identifier (ET 200eco "station") is created through its
+                    // head module: the catalog entry with the same order number that has one.
+                    CatalogEntry createEntry = entry;
+                    if (string.IsNullOrWhiteSpace(entry.Identifier) && !string.IsNullOrWhiteSpace(entry.Mlfb))
+                        createEntry = _catalog.Values.FirstOrDefault(e => !string.IsNullOrWhiteSpace(e.Identifier)
+                            && string.Equals(e.Mlfb, entry.Mlfb, StringComparison.OrdinalIgnoreCase)) ?? entry;
+
+                    foreach (string identifier in BuildIdentifiers(createEntry, spec.Firmware))
                     {
                         try
                         {
