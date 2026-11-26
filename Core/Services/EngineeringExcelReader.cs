@@ -683,10 +683,13 @@ namespace TiaOpennessApp.Services
                     Error(result, sheet.Name, r, 3, $"Invalid symbol '{symbol}' at {address}.");
                     continue;
                 }
+                // Tag name: area prefix "I_" (%I) or "Q_" (%Q), unless the symbol already has it.
+                string prefix = area + "_";
+                string tagName = symbol.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? symbol : prefix + symbol;
                 string where = $"{sheet.Name}!{RowRef(r)}";
-                if (usedTags.TryGetValue(symbol, out string? firstTag))
+                if (usedTags.TryGetValue(tagName, out string? firstTag))
                 {
-                    Error(result, sheet.Name, r, 3, $"Symbol '{symbol}' already used at {firstTag}.");
+                    Error(result, sheet.Name, r, 3, $"Tag '{tagName}' (symbol '{symbol}') already used at {firstTag}.");
                     continue;
                 }
                 if (usedAddresses.TryGetValue(address, out string? firstAddress))
@@ -694,7 +697,7 @@ namespace TiaOpennessApp.Services
                     Error(result, sheet.Name, r, 4, $"Address {address} of '{symbol}' already used at {firstAddress}.");
                     continue;
                 }
-                usedTags[symbol] = where;
+                usedTags[tagName] = where;
                 usedAddresses[address] = where;
 
                 doc.IoTags.Add(new IoTagSpec
@@ -702,7 +705,7 @@ namespace TiaOpennessApp.Services
                     Device = plcName,
                     IoDevice = device,
                     ModuleName = currentCard.ModuleName,
-                    Name = symbol,
+                    Name = tagName,
                     Type = "Bool",
                     Address = address,
                     TagTable = device,

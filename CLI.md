@@ -881,7 +881,8 @@ el converteix en la base de dades de hardware d'un projecte. Després es genera 
   (pestanyes `MOTORS` i `SEW COM`): un mòdul de dades de procés per eix (MDX90A = 8 paraules,
   MCX91A = 5) i un mòdul PROFIsafe per a cada eix amb `CSB`.
 - **Noms**: estacions `PN<octet>` (`PN03`), targetes `PN03_<n>` a l'slot n, nom PN `pn03`, taula de
-  tags = nom de l'estació; interfícies de la CPU `PROFINET interface_1/_2`; controladors amb el nom
+  tags = nom de l'estació; nom de tag = símbol de l'Excel amb el prefix `I_` (entrades `%I`) o `Q_`
+  (sortides `%Q`), si no el porta ja; interfícies de la CPU `PROFINET interface_1/_2`; controladors amb el nom
   de SEW COM (`122PN`, IP .122 a la subxarxa de camp de la CPU).
 - **`--catalog`**: tipus per resoldre les referències (MLFB): catàleg `.db`, base de dades de
   hardware d'un projecte o `Catalog.csv`. Per defecte, el catàleg aprovat.
