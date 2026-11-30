@@ -165,6 +165,31 @@ namespace TiaOpennessApp.Services
                         });
                     }
 
+                    // Schema v4+: PLC data types of the I/O tags, one XML per type under PlcTypes\<group>\.
+                    // The folder always mirrors the database (a stale one would come back on the next import).
+                    string staleTypesDir = Path.Combine(resolvedOutputDir, PlcTypeFiles.FolderName);
+                    if (Directory.Exists(staleTypesDir))
+                        Directory.Delete(staleTypesDir, true);
+                    if (ProjectDatabase.TableExists(connection, "plc_types") && HasRows(connection, "plc_types"))
+                    {
+                        var plcTypes = new List<TiaOpennessApp.Models.Catalog.PlcTypeDefinition>();
+                        using (var command = connection.CreateCommand())
+                        {
+                            command.CommandText = "SELECT name, group_path, xml FROM plc_types ORDER BY name;";
+                            using (var reader = command.ExecuteReader())
+                                while (reader.Read())
+                                    plcTypes.Add(new TiaOpennessApp.Models.Catalog.PlcTypeDefinition
+                                    {
+                                        Name = reader.GetString(0),
+                                        GroupPath = reader.IsDBNull(1) ? string.Empty : reader.GetString(1),
+                                        Xml = reader.GetString(2),
+                                    });
+                        }
+                        string typesDir = Path.Combine(resolvedOutputDir, PlcTypeFiles.FolderName);
+                        PlcTypeFiles.WriteFolder(typesDir, plcTypes);
+                        result.FileCounts.Add(new DbFileCount { FileName = typesDir, Count = plcTypes.Count });
+                    }
+
                     result.FileCounts.Add(new DbFileCount
                     {
                         FileName = resolvedCatalogPath,

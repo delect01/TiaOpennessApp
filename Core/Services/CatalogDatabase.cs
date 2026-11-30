@@ -14,11 +14,12 @@ namespace TiaOpennessApp.Services
     /// Approved catalog database (<c>catalog.db</c>). The administrator edits a "catalog source"
     /// copy; publishing signs a copy of it into a package. Version in <c>PRAGMA user_version</c>:
     /// v1 = catalog_info + types; v2 = + kits (one row per kit, definition stored as JSON);
-    /// v3 = + block_packages (one row per block package, definition as JSON; XML files in the package folder).
+    /// v3 = + block_packages (one row per block package, definition as JSON; XML files in the package folder);
+    /// v4 = + tag_templates (I/O tags every module of a type gets) and plc_types (the PLC data types they use).
     /// </summary>
     public static class CatalogDatabase
     {
-        public const int CurrentSchemaVersion = 3;
+        public const int CurrentSchemaVersion = 4;
 
         private static readonly JsonSerializerOptions JsonOptions = new JsonSerializerOptions
         {
@@ -84,6 +85,8 @@ namespace TiaOpennessApp.Services
                 Step(connection, 2, MigrateV1ToV2);
             if (version < 3)
                 Step(connection, 3, MigrateV2ToV3);
+            if (version < 4)
+                Step(connection, 4, MigrateV3ToV4);
         }
 
         // ------------------------------------------------------------------ info
@@ -319,6 +322,113 @@ namespace TiaOpennessApp.Services
             return packages;
         }
 
+        // ------------------------------------------------------------------ tag templates / PLC types
+
+        public static List<TagTemplate> LoadTagTemplates(SqliteConnection connection)
+        {
+            var templates = new List<TagTemplate>();
+            if (GetSchemaVersion(connection) < 4)
+                return templates;
+            Query(connection, "SELECT type_key, name, io_type, byte_offset, bit_offset, data_type, tag_table, comment " +
+                              "FROM tag_templates ORDER BY type_key, id;", r =>
+                templates.Add(new TagTemplate
+                {
+                    TypeKey = r.GetString(0),
+                    Name = Text(r, 1),
+                    IoType = Text(r, 2),
+                    ByteOffset = r.IsDBNull(3) ? 0 : r.GetInt32(3),
+                    BitOffset = r.IsDBNull(4) ? 0 : r.GetInt32(4),
+                    DataType = Text(r, 5),
+                    TagTable = Text(r, 6),
+                    Comment = Text(r, 7),
+                }));
+            return templates;
+        }
+
+        public static List<PlcTypeDefinition> LoadPlcTypes(SqliteConnection connection)
+        {
+            var types = new List<PlcTypeDefinition>();
+            if (GetSchemaVersion(connection) < 4)
+                return types;
+            Query(connection, "SELECT name, group_path, xml FROM plc_types ORDER BY name;", r =>
+                types.Add(new PlcTypeDefinition { Name = r.GetString(0), GroupPath = Text(r, 1), Xml = Text(r, 2) }));
+            return types;
+        }
+
+        /// <summary>
+        /// Checks templates against the catalog types and the PLC types (those given plus those already
+        /// in the catalog). Returns the errors (empty = valid).
+        /// </summary>
+        public static List<string> ValidateTagTemplates(IReadOnlyList<TagTemplate> templates, IReadOnlyList<CatalogEntry> types,
+            IReadOnlyList<PlcTypeDefinition> plcTypes)
+        {
+            var errors = new List<string>();
+            foreach (TagTemplate t in templates)
+            {
+                string where = $"{t.TypeKey} / {t.Name}";
+                if (!types.Any(c => string.Equals(c.TypeKey, t.TypeKey, StringComparison.OrdinalIgnoreCase)))
+                    errors.Add($"{where}: type '{t.TypeKey}' is not in the catalog types.");
+                if (string.IsNullOrWhiteSpace(t.Name) || t.Name.IndexOf('"') >= 0)
+                    errors.Add($"{where}: the tag name is empty or contains '\"'.");
+                if (t.IoType != "I" && t.IoType != "Q")
+                    errors.Add($"{where}: IoType must be I or Q.");
+                if (t.ByteOffset < 0 || t.BitOffset < 0 || t.BitOffset > 7)
+                    errors.Add($"{where}: offset {t.ByteOffset}.{t.BitOffset} is not valid.");
+                if (string.IsNullOrWhiteSpace(t.DataType))
+                    errors.Add($"{where}: no data type.");
+                else if (t.PlcTypeName != null)
+                {
+                    if (t.BitOffset != 0)
+                        errors.Add($"{where}: a PLC data type starts at bit 0.");
+                    PlcTypeFiles.Closure(new[] { t.PlcTypeName }, plcTypes, out List<string> missing);
+                    foreach (string m in missing)
+                        errors.Add($"{where}: PLC data type \"{m}\" is not in the catalog (give its XML).");
+                }
+                else if (DataTypeBits(t.DataType) > 1 && t.BitOffset != 0)
+                    errors.Add($"{where}: a {t.DataType} starts at bit 0.");
+            }
+            foreach (var dup in templates.GroupBy(t => t.TypeKey + "\u0001" + t.Name, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+                errors.Add($"{dup.First().TypeKey}: tag '{dup.First().Name}' is repeated.");
+            return errors;
+        }
+
+        /// <summary>
+        /// Replaces the tag templates of every type key present in <paramref name="templates"/> and adds or
+        /// replaces the given PLC types (by name). Validated first; nothing is written when there are errors.
+        /// </summary>
+        public static void SaveTagTemplates(SqliteConnection connection, IReadOnlyList<TagTemplate> templates, IReadOnlyList<PlcTypeDefinition> plcTypes)
+        {
+            List<PlcTypeDefinition> allPlcTypes = LoadPlcTypes(connection)
+                .Where(e => !plcTypes.Any(n => string.Equals(n.Name, e.Name, StringComparison.OrdinalIgnoreCase)))
+                .Concat(plcTypes).ToList();
+            List<string> errors = ValidateTagTemplates(templates, LoadTypes(connection), allPlcTypes);
+            if (errors.Count > 0)
+                throw new InvalidDataException("Tag templates are not valid:" + Environment.NewLine + "  " +
+                                               string.Join(Environment.NewLine + "  ", errors));
+
+            using (SqliteTransaction transaction = connection.BeginTransaction())
+            {
+                foreach (PlcTypeDefinition p in plcTypes)
+                    Execute(connection, transaction,
+                        "INSERT INTO plc_types (name, group_path, xml) VALUES (@n, @g, @x) " +
+                        "ON CONFLICT(name) DO UPDATE SET group_path = excluded.group_path, xml = excluded.xml;",
+                        ("@n", p.Name), ("@g", p.GroupPath), ("@x", p.Xml));
+                foreach (string typeKey in templates.Select(t => t.TypeKey).Distinct(StringComparer.OrdinalIgnoreCase))
+                    Execute(connection, transaction, "DELETE FROM tag_templates WHERE type_key = @k;", ("@k", typeKey));
+                foreach (TagTemplate t in templates)
+                    Execute(connection, transaction,
+                        "INSERT INTO tag_templates (type_key, name, io_type, byte_offset, bit_offset, data_type, tag_table, comment) " +
+                        "VALUES (@k, @n, @io, @by, @bi, @d, @tt, @c);",
+                        ("@k", t.TypeKey), ("@n", t.Name), ("@io", t.IoType), ("@by", t.ByteOffset), ("@bi", t.BitOffset),
+                        ("@d", t.DataType), ("@tt", t.TagTable), ("@c", t.Comment));
+                transaction.Commit();
+            }
+        }
+
+        /// <summary>Deletes the tag templates of one module type (the PLC types stay).</summary>
+        public static int DeleteTagTemplates(SqliteConnection connection, string typeKey) =>
+            ExecuteCount(connection, "DELETE FROM tag_templates WHERE type_key = @k;", ("@k", typeKey));
+
         // ------------------------------------------------------------------ schema
 
         private const string SchemaV1 = @"
@@ -349,6 +459,25 @@ CREATE TABLE block_packages (
     version         TEXT NOT NULL,
     definition_json TEXT NOT NULL,
     modified_utc    TEXT
+);";
+
+        private const string MigrateV3ToV4 = @"
+CREATE TABLE tag_templates (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    type_key    TEXT NOT NULL COLLATE NOCASE REFERENCES types(type_key) ON UPDATE CASCADE ON DELETE CASCADE,
+    name        TEXT NOT NULL,
+    io_type     TEXT NOT NULL CHECK (io_type IN ('I', 'Q')),
+    byte_offset INTEGER NOT NULL DEFAULT 0,
+    bit_offset  INTEGER NOT NULL DEFAULT 0,
+    data_type   TEXT NOT NULL,
+    tag_table   TEXT,
+    comment     TEXT,
+    UNIQUE(type_key, name)
+);
+CREATE TABLE plc_types (
+    name       TEXT PRIMARY KEY COLLATE NOCASE,
+    group_path TEXT,
+    xml        TEXT NOT NULL
 );";
 
         // ------------------------------------------------------------------ helpers

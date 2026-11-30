@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -194,13 +194,15 @@ namespace TiaOpennessApp.Services
         };
 
         private ApprovedCatalog(CatalogManifest manifest, string packageDir, List<CatalogEntry> types, List<KitDefinition> kits,
-            List<BlockPackageDefinition> blockPackages)
+            List<BlockPackageDefinition> blockPackages, List<TagTemplate>? tagTemplates = null, List<PlcTypeDefinition>? plcTypes = null)
         {
             Manifest = manifest;
             PackageDir = packageDir;
             Types = types;
             Kits = kits;
             BlockPackages = blockPackages;
+            TagTemplates = tagTemplates ?? new List<TagTemplate>();
+            PlcTypes = plcTypes ?? new List<PlcTypeDefinition>();
         }
 
         public CatalogManifest Manifest { get; }
@@ -210,6 +212,9 @@ namespace TiaOpennessApp.Services
         public List<KitDefinition> Kits { get; }
         /// <summary>Approved block packages (ROADMAP B2); their XML is in <see cref="BlockPackageFolder"/>.</summary>
         public List<BlockPackageDefinition> BlockPackages { get; }
+        /// <summary>I/O tag templates per module type, and the PLC data types they use (schema v4).</summary>
+        public List<TagTemplate> TagTemplates { get; }
+        public List<PlcTypeDefinition> PlcTypes { get; }
 
         public BlockPackageDefinition? FindBlockPackage(string? id) =>
             string.IsNullOrWhiteSpace(id)
@@ -271,6 +276,11 @@ namespace TiaOpennessApp.Services
                     .SelectMany(p => BlockPackageService.CheckFiles(filesRoot, p)).ToList();
                 if (packageProblems.Count > 0)
                     throw new InvalidDataException("Block packages not valid: " + string.Join("; ", packageProblems));
+
+                List<string> templateProblems = CatalogDatabase.ValidateTagTemplates(
+                    CatalogDatabase.LoadTagTemplates(check), sourceTypes, CatalogDatabase.LoadPlcTypes(check));
+                if (templateProblems.Count > 0)
+                    throw new InvalidDataException("Tag templates not valid: " + string.Join("; ", templateProblems));
             }
 
             if (!IsValidVersion(version))
@@ -406,7 +416,8 @@ namespace TiaOpennessApp.Services
                         throw new InvalidDataException("Approved catalog block packages are not valid:" + Environment.NewLine + "  " +
                                                        string.Join(Environment.NewLine + "  ", problems));
                     return new ApprovedCatalog(result.Manifest!, result.PackageDir,
-                        CatalogDatabase.LoadTypes(db), CatalogDatabase.LoadKits(db), packages);
+                        CatalogDatabase.LoadTypes(db), CatalogDatabase.LoadKits(db), packages,
+                        CatalogDatabase.LoadTagTemplates(db), CatalogDatabase.LoadPlcTypes(db));
                 }
             }
             finally

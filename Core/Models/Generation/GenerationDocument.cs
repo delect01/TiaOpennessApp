@@ -11,5 +11,8 @@ namespace TiaOpennessApp.Models.Generation
         public List<IoTagSpec> IoTags { get; set; } = new List<IoTagSpec>();
         public List<ModuleAddressSpec> ModuleAddresses { get; set; } = new List<ModuleAddressSpec>();
         public List<BlockSpec> Blocks { get; set; } = new List<BlockSpec>();
+
+        /// <summary>PLC data types the I/O tags use (imported into the PLC before the tags are created).</summary>
+        public List<TiaOpennessApp.Models.Catalog.PlcTypeDefinition> PlcTypes { get; set; } = new List<TiaOpennessApp.Models.Catalog.PlcTypeDefinition>();
     }
 }

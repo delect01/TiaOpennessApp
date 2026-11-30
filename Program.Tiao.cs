@@ -152,6 +152,24 @@ namespace TiaOpennessApp
                     BlockPackageList(positional[0], Option("public-key"), Flag("details"));
                     return true;
 
+                case "--catalog-set-tag-templates":
+                    if (positional.Length < 2)
+                        return Usage("--catalog-set-tag-templates <catalogSource.db> <templates.csv> [--types=<folder of PLC data type XML>]");
+                    SetCatalogTagTemplates(positional[0], positional[1], Option("types"));
+                    return true;
+
+                case "--catalog-tag-templates":
+                    if (positional.Length < 1)
+                        return Usage("--catalog-tag-templates <catalogSource.db|catalog.db> [--csv=<out.csv>]");
+                    ListCatalogTagTemplates(positional[0], Option("csv"));
+                    return true;
+
+                case "--catalog-delete-tag-templates":
+                    if (positional.Length < 2)
+                        return Usage("--catalog-delete-tag-templates <catalogSource.db> <typeKey>");
+                    DeleteCatalogTagTemplates(positional[0], positional[1]);
+                    return true;
+
                 case "--catalog-set-gsd-aml":
                     if (positional.Length < 2)
                         return Usage("--catalog-set-gsd-aml <catalogSource.db> <P|export.aml>");
@@ -209,6 +227,8 @@ namespace TiaOpennessApp
             Console.WriteLine("Catalog:");
             Console.WriteLine("  --extract-catalog <project.ap21> [<C>|db]   --catalog-publish   --catalog-verify   --kit-list ...");
             Console.WriteLine("  --catalog-set-gsd-aml <source.db> <P|export.aml>   (GSD devices for projects without a golden AML)");
+            Console.WriteLine("  --catalog-set-tag-templates <source.db> <templates.csv> [--types=<XML folder>]   (I/O tags per module type)");
+            Console.WriteLine("  --catalog-tag-templates <source.db|catalog.db> [--csv=<out.csv>]   --catalog-delete-tag-templates <source.db> <typeKey>");
             Console.WriteLine("  --block-package-add <source.db> <P> <block>[,...] --id=<id> [--with-db=...] [--with-tags=...]   --block-package-list <source.db|catalog>");
             Console.WriteLine("  --block-package-delete <source.db> <id>");
             Console.WriteLine("  --add-block-package <P> <packageId> [--catalog=<root>] [--device=<PLC>] [--group=<folder>] [--replace] [--dry-run]");
@@ -405,6 +425,76 @@ namespace TiaOpennessApp
         /// Puts the GSD devices of a CAx export (a project's Hardware\&lt;P&gt;.aml or any .aml) into the catalog
         /// source, as gsd\gsd-devices.aml; published with the catalog.
         /// </summary>
+        private static void SetCatalogTagTemplates(string sourceDb, string templatesCsv, string? typesFolder)
+        {
+            Environment.ExitCode = 1;
+            if (!File.Exists(sourceDb) || !File.Exists(templatesCsv))
+            {
+                Console.WriteLine($"ERROR: not found: {(File.Exists(sourceDb) ? Path.GetFullPath(templatesCsv) : Path.GetFullPath(sourceDb))}");
+                return;
+            }
+            var errors = new List<string>();
+            List<TiaOpennessApp.Models.Catalog.TagTemplate> templates = TagTemplateCsv.Read(templatesCsv, errors);
+            List<TiaOpennessApp.Models.Catalog.PlcTypeDefinition> available = new List<TiaOpennessApp.Models.Catalog.PlcTypeDefinition>();
+            if (!string.IsNullOrWhiteSpace(typesFolder))
+            {
+                if (!Directory.Exists(typesFolder))
+                {
+                    Console.WriteLine($"ERROR: PLC data types folder not found: {Path.GetFullPath(typesFolder!)}");
+                    return;
+                }
+                available = PlcTypeFiles.ReadFolder(typesFolder!);
+            }
+            foreach (string error in errors)
+                Console.WriteLine("ERROR: " + error);
+            if (errors.Count > 0)
+                return;
+
+            // Only the PLC data types the templates use (and the types those use) go into the catalog.
+            var used = templates.Select(t => t.PlcTypeName).Where(n => n != null).Select(n => n!).Distinct(StringComparer.OrdinalIgnoreCase);
+            List<TiaOpennessApp.Models.Catalog.PlcTypeDefinition> plcTypes = PlcTypeFiles.Closure(used, available, out _);
+            try
+            {
+                using (var db = CatalogDatabase.Open(sourceDb))
+                    CatalogDatabase.SaveTagTemplates(db, templates, plcTypes);
+            }
+            catch (InvalidDataException ex)
+            {
+                Console.WriteLine("ERROR: " + ex.Message);
+                return;
+            }
+            Console.WriteLine($"Catalog source: {Path.GetFullPath(sourceDb)}");
+            foreach (var type in templates.GroupBy(t => t.TypeKey, StringComparer.OrdinalIgnoreCase))
+                Console.WriteLine($"  {type.Key}: {string.Join(", ", type.Select(t => $"{t.Name} {t.DataType} {t.IoType}+{t.ByteOffset}" + (t.BitOffset > 0 ? "." + t.BitOffset : string.Empty)))}");
+            foreach (var p in plcTypes)
+                Console.WriteLine($"  PLC data type \"{p.Name}\"  ({(p.GroupPath.Length == 0 ? "root" : p.GroupPath)})");
+            Console.WriteLine("Publish the catalog to make the templates available to the projects.");
+            Environment.ExitCode = 0;
+        }
+
+        private static void ListCatalogTagTemplates(string catalogDb, string? csv)
+        {
+            var (templates, plcTypes) = HardwareDbService.LoadCatalogTagTemplates(Path.GetFullPath(catalogDb));
+            foreach (var type in templates.GroupBy(t => t.TypeKey, StringComparer.OrdinalIgnoreCase))
+            {
+                Console.WriteLine(type.Key);
+                foreach (var t in type)
+                    Console.WriteLine($"  {t.Name,-24} {t.IoType}+{t.ByteOffset}{(t.BitOffset > 0 ? "." + t.BitOffset : string.Empty),-4} {t.DataType,-24} {(t.TagTable.Length == 0 ? "{DEVICE}" : t.TagTable)}");
+            }
+            Console.WriteLine($"{templates.Count} template(s); PLC data types: {(plcTypes.Count == 0 ? "none" : string.Join(", ", plcTypes.Select(p => "\"" + p.Name + "\"")))}");
+            if (!string.IsNullOrWhiteSpace(csv))
+            {
+                TagTemplateCsv.Write(csv!, templates);
+                Console.WriteLine($"Written: {Path.GetFullPath(csv!)}");
+            }
+        }
+
+        private static void DeleteCatalogTagTemplates(string sourceDb, string typeKey)
+        {
+            using (var db = CatalogDatabase.Open(sourceDb))
+                Console.WriteLine($"{CatalogDatabase.DeleteTagTemplates(db, typeKey)} template(s) of {typeKey} deleted.");
+        }
+
         private static void SetCatalogGsdAml(string sourceDb, string projectOrAml)
         {
             if (!File.Exists(sourceDb))
@@ -550,12 +640,15 @@ namespace TiaOpennessApp
             Environment.ExitCode = 1;
             List<CatalogEntry> types;
             string catalogSource;
+            List<TiaOpennessApp.Models.Catalog.TagTemplate> tagTemplates;
+            List<TiaOpennessApp.Models.Catalog.PlcTypeDefinition> plcTypes;
             if (!string.IsNullOrWhiteSpace(catalogPath))
             {
                 catalogSource = Path.GetFullPath(catalogPath);
                 try
                 {
                     types = HardwareDbService.LoadCatalogTypes(catalogSource);
+                    (tagTemplates, plcTypes) = HardwareDbService.LoadCatalogTagTemplates(catalogSource);
                 }
                 catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is Microsoft.Data.Sqlite.SqliteException)
                 {
@@ -574,10 +667,15 @@ namespace TiaOpennessApp
                 ApprovedCatalog approved = ApprovedCatalog.Load(root!);
                 catalogSource = approved.PackageDir;
                 types = approved.Types;
+                tagTemplates = approved.TagTemplates;
+                plcTypes = approved.PlcTypes;
                 referenceAml ??= GsdAmlLibrary.PackagePath(approved.PackageDir);
             }
 
-            var options = new EngineeringExcelReader.Options { Catalog = types };
+            var options = new EngineeringExcelReader.Options { Catalog = types, TagTemplates = tagTemplates, PlcTypes = plcTypes };
+            if (tagTemplates.Count > 0)
+                Console.WriteLine($"Tag templates: {tagTemplates.Count} for {tagTemplates.Select(t => t.TypeKey).Distinct(StringComparer.OrdinalIgnoreCase).Count()} module type(s), "
+                    + $"{plcTypes.Count} PLC data type(s)");
             if (!string.IsNullOrWhiteSpace(bundlesPath))
                 EngineeringExcelReader.LoadBundles(bundlesPath!, options.Bundles);
             foreach (var b in options.Bundles)

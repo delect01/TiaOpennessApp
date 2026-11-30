@@ -34,7 +34,8 @@ namespace TiaOpennessApp.Services
             using (SqliteConnection db = ProjectDatabase.OpenReadOnly(_dbPath))
             {
                 int version = ProjectDatabase.GetSchemaVersion(db);
-                if (version < ProjectDatabase.CurrentSchemaVersion)
+                // v4 only adds plc_types (read below when present): a v3 database is still readable as is.
+                if (version < 3)
                 {
                     result.Issues.Add(new ParseIssue
                     {
@@ -158,6 +159,15 @@ namespace TiaOpennessApp.Services
                         Comment = S(r, 11),
                         SourceFile = S(r, 12),
                     }));
+
+                if (ProjectDatabase.TableExists(db, "plc_types"))
+                    Query(db, "SELECT name, group_path, xml FROM plc_types ORDER BY name;", r =>
+                        doc.PlcTypes.Add(new TiaOpennessApp.Models.Catalog.PlcTypeDefinition
+                        {
+                            Name = S(r, 0),
+                            GroupPath = S(r, 1),
+                            Xml = S(r, 2),
+                        }));
             }
 
             SqliteConnection.ClearAllPools();

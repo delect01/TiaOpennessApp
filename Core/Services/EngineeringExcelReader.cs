@@ -80,6 +80,14 @@ namespace TiaOpennessApp.Services
 
             /// <summary>First byte for the axes' PROFIsafe modules (null = TIA assigns them). Same rules.</summary>
             public int? SafetyAddressStart { get; set; } = 500;
+
+            /// <summary>Catalog tag templates: every module of a type with templates gets those tags (e.g. SEW axes).</summary>
+            public IReadOnlyList<TiaOpennessApp.Models.Catalog.TagTemplate> TagTemplates { get; set; } =
+                new List<TiaOpennessApp.Models.Catalog.TagTemplate>();
+
+            /// <summary>Catalog PLC data types (the ones the tag templates use are copied into the project).</summary>
+            public IReadOnlyList<TiaOpennessApp.Models.Catalog.PlcTypeDefinition> PlcTypes { get; set; } =
+                new List<TiaOpennessApp.Models.Catalog.PlcTypeDefinition>();
         }
 
         public static Dictionary<string, IReadOnlyList<string>> DefaultBundles() =>
@@ -304,6 +312,16 @@ namespace TiaOpennessApp.Services
             ReadDrives(sheets, cpuName, field, catalog, options, usedIps, result);
             AssignAxisAddresses(options, result);
             CheckAddressOverlaps(result);
+
+            // Tags of the catalog tag templates (SEW axis modules...), once every address is known.
+            TagTemplateExpander.Outcome templated = TagTemplateExpander.Expand(result.Document, cpuName, options.TagTemplates, options.PlcTypes);
+            if (templated.Tags > 0)
+                result.Info.Add($"Tag templates: {templated.Tags} tag(s) for {templated.Modules} module(s), "
+                    + $"{result.Document.PlcTypes.Count} PLC data type(s).");
+            foreach (string warning in templated.Warnings)
+                Warning(result, "Tag templates", 0, 0, warning);
+            foreach (string error in templated.Errors)
+                Error(result, "Tag templates", 0, 0, error);
 
             result.UsedTypes.AddRange(catalog.Used.Values.OrderBy(t => t.TypeKey, StringComparer.OrdinalIgnoreCase));
             result.NewTypes.AddRange(catalog.Created);
@@ -1159,21 +1177,21 @@ namespace TiaOpennessApp.Services
                 doc.Modules.Add(new ModuleSpec
                 {
                     Device = name,
-                    ModuleName = "FS_" + axis.DriveName,
+                    ModuleName = "F-" + axis.DriveName,
                     Slot = safetySlots,
                     TypeKey = fs.TypeKey,
                     Comment = "Safety " + axis.DriveName,
                 });
                 if (options.SafetyAddressStart != null && profile.SafetyInputBytes + profile.SafetyOutputBytes == 0)
                 {
-                    Warning(result, sheet, axis.Row, 0, $"Controller {name}: the reference safety module has no addresses; 'FS_{axis.DriveName}' is left to TIA.");
+                    Warning(result, sheet, axis.Row, 0, $"Controller {name}: the reference safety module has no addresses; 'F-{axis.DriveName}' is left to TIA.");
                     continue;
                 }
                 result.PendingAxisAddresses.Add(new AxisAddress
                 {
                     Device = name,
-                    ModuleName = "FS_" + axis.DriveName,
-                    SubModuleName = "FS_" + axis.DriveName,
+                    ModuleName = "F-" + axis.DriveName,
+                    SubModuleName = "F-" + axis.DriveName,
                     Safety = true,
                     InputBytes = profile.SafetyInputBytes,
                     OutputBytes = profile.SafetyOutputBytes,

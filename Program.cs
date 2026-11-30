@@ -1628,6 +1628,15 @@ namespace TiaOpennessApp
                 .Generate(parseResult.Document.ModuleAddresses);
             PrintHwAddressReports(hwAddressReports);
 
+            if (parseResult.Document.PlcTypes.Count > 0)
+            {
+                Console.WriteLine("\n═══ PLC DATA TYPES (I/O tags) ═══");
+                var typeReport = new PlcTypesGenerationService(project).Generate(parseResult.Document);
+                Console.WriteLine($"Summary: {typeReport.Imported} imported, {typeReport.Existing} already existed, {typeReport.Errors.Count} errors.");
+                foreach (string error in typeReport.Errors)
+                    Console.WriteLine($"  ERROR: {error}");
+            }
+
             Console.WriteLine("\n═══ I/O TAG GENERATION ═══");
             var tagReports = new TagsGenerationService(project)
                 .Generate(parseResult.Document.IoTags);

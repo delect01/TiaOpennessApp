@@ -879,7 +879,11 @@ el converteix en la base de dades de hardware d'un projecte. Després es genera 
 - **Què llegeix**: la CPU i les seves interfícies (pestanya on hi ha el bloc `CPU`); cada estació
   (`CABECERA`): capçal, targetes, adreces inicials i senyals (I/O tags); els controladors SEW
   (pestanyes `MOTORS` i `SEW COM`): un mòdul de dades de procés per eix (MDX90A = 8 paraules,
-  MCX91A = 5) i un mòdul PROFIsafe per a cada eix amb `CSB`.
+  MCX91A = 5) i un mòdul PROFIsafe `F-<eix>` per a cada eix amb `CSB`.
+- **Plantilles de tags del catàleg**: cada mòdul d'un tipus amb plantilles (vegeu 23f) rep els
+  seus tags (p. ex. `UM1_DC_in` / `F-UM1_DC_in` dels eixos SEW), a l'inici I/Q del mòdul + offset, i
+  els tipus PLC que fan servir es copien a la base de dades del projecte. Un mòdul sense adreça fixa
+  (`tia`) no en rep i surt un avís.
 - **Noms**: estacions `PN<octet>` (`PN03`), targetes `PN03_<n>` a l'slot n, nom PN `pn03`, taula de
   tags = nom de l'estació; nom de tag = símbol de l'Excel amb el prefix `I_` (entrades `%I`) o `Q_`
   (sortides `%Q`), si no el porta ja; interfícies de la CPU `PROFINET interface_1/_2`; controladors amb el nom
@@ -911,6 +915,38 @@ el converteix en la base de dades de hardware d'un projecte. Després es genera 
 - **No s'importen encara**: els ports IO-Link (ET200eco) i els grups de potencial de l'ET200SP.
 - **A TIAO**: *Hardware › Import an electrical-engineering workbook* (*Import workbook* /
   *Check only* = `--dry-run`). Escriu a `<P>\Hardware\<P>.db` i els CSV a `<P>\Csv\`.
+
+---
+
+## 23f. Plantilles de tags per tipus de mòdul: `--catalog-set-tag-templates`, `--catalog-tag-templates`, `--catalog-delete-tag-templates`
+
+```
+TiaOpennessApp --catalog-set-tag-templates <source.db> <plantilles.csv> [--types=<carpeta XML>]
+TiaOpennessApp --catalog-tag-templates <source.db|catalog.db> [--csv=<sortida.csv>]
+TiaOpennessApp --catalog-delete-tag-templates <source.db> <typeKey>
+```
+
+Funcions d'administrador del catàleg (esquema v4). Una plantilla diu quins I/O tags rep **cada mòdul**
+d'un tipus del catàleg; s'apliquen en importar el full d'enginyeria (23e). Fitxer de plantilles, una
+línia per tag (`;`, `#` = comentari, la capçalera és opcional):
+
+```
+TypeKey;Name;IoType;Offset;DataType;TagTable;Comment
+UHX65-RV60_08PD;{NAME}_in;I;0;"PD MDX90A_IN";{DEVICE}_F-I/O module;
+UHX65-RV60_FS;{NAME}_in;I;0;"F-I/O module_INPUT";{DEVICE}_F-I/O module;
+```
+
+- `{NAME}` = nom del mòdul (`UM1_DC`, `F-UM1_DC`), `{DEVICE}` = dispositiu (`122PN`). `TagTable` buida =
+  nom del dispositiu. `Offset` = byte des de l'inici I/Q del mòdul, o `byte.bit` per a un Bool.
+- `DataType`: tipus elemental (`Bool`, `Word`...) o un **tipus PLC** entre cometes. Els tipus PLC
+  surten de `--types` (carpeta d'XML exportats de TIA, p. ex. `<P>\Program\types\PLC` d'un
+  `--extract-program`; la subcarpeta és la carpeta del tipus a TIA). Només es guarden al catàleg
+  els que fan servir les plantilles (i els que aquests fan servir); un tipus que falta és un error.
+- Les plantilles d'un tipus es reemplacen senceres; els tipus PLC s'afegeixen o reemplacen per nom.
+- Cal **publicar** el catàleg perquè els projectes les tinguin.
+- A la base de dades del projecte els tipus van a la taula `plc_types` (esquema v4) i als CSV a la
+  carpeta `PlcTypes\`. En generar a TIA (`--generate-hardware`), els tipus que falten al PLC
+  s'importen (a la seva carpeta) abans de crear els tags; els que ja hi són no es toquen.
 
 ---
 

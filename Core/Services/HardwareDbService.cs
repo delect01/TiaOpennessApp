@@ -148,6 +148,24 @@ namespace TiaOpennessApp.Services
                 $"{catalogPath} is neither a catalog database nor a project hardware database (no types).");
         }
 
+        /// <summary>
+        /// Tag templates and PLC data types of a catalog .db (source or published, schema v4+); empty for a
+        /// Catalog.csv, a project hardware .db or an older catalog.
+        /// </summary>
+        public static (List<TiaOpennessApp.Models.Catalog.TagTemplate> Templates, List<TiaOpennessApp.Models.Catalog.PlcTypeDefinition> PlcTypes)
+            LoadCatalogTagTemplates(string catalogPath)
+        {
+            var empty = (new List<TiaOpennessApp.Models.Catalog.TagTemplate>(), new List<TiaOpennessApp.Models.Catalog.PlcTypeDefinition>());
+            if (!File.Exists(catalogPath) || !catalogPath.EndsWith(TiaoPaths.DbExtension, StringComparison.OrdinalIgnoreCase))
+                return empty;
+            using (var db = CatalogDatabase.OpenReadOnly(catalogPath))
+            {
+                if (!HasTable(db, "types"))
+                    return empty;
+                return (CatalogDatabase.LoadTagTemplates(db), CatalogDatabase.LoadPlcTypes(db));
+            }
+        }
+
         private static bool HasTable(Microsoft.Data.Sqlite.SqliteConnection db, string table)
         {
             using (var command = db.CreateCommand())

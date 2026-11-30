@@ -30,6 +30,12 @@ namespace TiaOpennessApp.Services
             WriteIoTags(doc.IoTags);
             WriteModuleAddresses(doc.ModuleAddresses);
             WriteBlocks(doc.Blocks);
+            // PlcTypes\ always mirrors the document (a folder left from an earlier write would come back on import).
+            string typesDir = Path.Combine(_docsDir, PlcTypeFiles.FolderName);
+            if (Directory.Exists(typesDir))
+                Directory.Delete(typesDir, true);
+            if (doc.PlcTypes.Count > 0)
+                PlcTypeFiles.WriteFolder(typesDir, doc.PlcTypes);
         }
 
         public void WriteBlocks(List<BlockSpec> blocks)

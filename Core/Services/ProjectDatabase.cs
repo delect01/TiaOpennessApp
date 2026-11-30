@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -16,12 +16,13 @@ namespace TiaOpennessApp.Services
     /// v2: project_info (key/value), blocks (Blocks.csv manifest), unique IP and PROFINET name per
     ///     subnet, unique I/O tag name per PLC.
     /// v3: devices.kit_id (approved kit the device was created from; no FK, kits live in the catalog).
+    /// v4: plc_types (PLC data types used by I/O tags, e.g. from catalog tag templates; SimaticML XML).
     /// module_addresses keeps a text link to the module: GSD submodules (e.g. MC120/UM1_PD) are not
     /// rows of the modules table, so a foreign key is not possible; the validator checks it instead.
     /// </remarks>
     public static class ProjectDatabase
     {
-        public const int CurrentSchemaVersion = 3;
+        public const int CurrentSchemaVersion = 4;
 
         /// <summary>Tables in dependency order (parents first).</summary>
         public static readonly string[] TableNames =
@@ -35,6 +36,7 @@ namespace TiaOpennessApp.Services
             "module_addresses",
             "io_tags",
             "blocks",
+            "plc_types",
         };
 
         /// <summary>Well-known keys of the project_info table.</summary>
@@ -121,6 +123,8 @@ namespace TiaOpennessApp.Services
                 Step(connection, 2, MigrateV1ToV2);
             if (version < 3)
                 Step(connection, 3, MigrateV2ToV3);
+            if (version < 4)
+                Step(connection, 4, MigrateV3ToV4);
         }
 
         public static string? GetInfo(SqliteConnection connection, string key) =>
@@ -504,6 +508,14 @@ CREATE UNIQUE INDEX ux_io_tags_device_name
         private const string MigrateV2ToV3 = @"
 ALTER TABLE devices ADD COLUMN kit_id TEXT;
 CREATE INDEX idx_devices_kit ON devices(kit_id);
+";
+
+        private const string MigrateV3ToV4 = @"
+CREATE TABLE plc_types (
+    name       TEXT PRIMARY KEY COLLATE NOCASE,
+    group_path TEXT,
+    xml        TEXT NOT NULL
+);
 ";
     }
 }

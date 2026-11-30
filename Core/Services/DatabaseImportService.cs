@@ -110,6 +110,12 @@ namespace TiaOpennessApp.Services
                         RunImport(connection, transaction, "io_tags",
                             () => ImportIoTags(connection, transaction, Path.Combine(resolvedImportsDir, "IoTags.csv"), deviceNames, result.Warnings), result.Errors);
 
+                        // PlcTypes\ is optional: PLC data types used by the I/O tags (schema v4).
+                        string plcTypesDir = Path.Combine(resolvedImportsDir, PlcTypeFiles.FolderName);
+                        if (Directory.Exists(plcTypesDir))
+                            RunImport(connection, transaction, "plc_types",
+                                () => ImportPlcTypes(connection, transaction, plcTypesDir), result.Errors);
+
                         // Blocks.csv is optional (only present when program blocks were exported).
                         // TIAO hardware databases skip it: the program lives in <P>\Program.
                         string blocksPath = Path.Combine(resolvedImportsDir, "Blocks.csv");
@@ -192,6 +198,23 @@ namespace TiaOpennessApp.Services
                 string candidate = dbPath + suffix;
                 if (File.Exists(candidate))
                     File.Delete(candidate);
+            }
+        }
+
+        private static void ImportPlcTypes(SqliteConnection connection, SqliteTransaction transaction, string folder)
+        {
+            foreach (var type in PlcTypeFiles.ReadFolder(folder))
+            {
+                using (SqliteCommand command = connection.CreateCommand())
+                {
+                    command.Transaction = transaction;
+                    command.CommandText = "INSERT INTO plc_types (name, group_path, xml) VALUES (@n, @g, @x) " +
+                                          "ON CONFLICT(name) DO UPDATE SET group_path = excluded.group_path, xml = excluded.xml;";
+                    command.Parameters.AddWithValue("@n", type.Name);
+                    command.Parameters.AddWithValue("@g", type.GroupPath);
+                    command.Parameters.AddWithValue("@x", type.Xml);
+                    command.ExecuteNonQuery();
+                }
             }
         }
 
