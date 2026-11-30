@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using ClosedXML.Excel;
+using TiaOpennessApp.Models.Catalog;
 using TiaOpennessApp.Models.Generation;
 
 namespace TiaOpennessApp.Services
@@ -31,7 +32,7 @@ namespace TiaOpennessApp.Services
         public const int PlcIoSystemNumber = 100;
 
         private static readonly Regex MlfbRegex = new Regex(
-            @"(?<![A-Z0-9])(\d)([A-Z]{2}\d)\s?(\d{3})-?(\d[A-Z0-9]{4})-?(\d[A-Z0-9]{3})(?![A-Z0-9])",
+            @"(?<![A-Z0-9])(\d)([A-Z]{2}\d)[\s-]?(\d{3})-?(\d[A-Z0-9]{4})-?(\d[A-Z0-9]{3})(?![A-Z0-9])",
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex CardRegex = new Regex(@"^\s*TARJETA\s+(\d+)\s*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex BitAddressRegex = new Regex(@"^\s*([IQEA])\s*(\d+)\.([0-7])\s*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
@@ -88,6 +89,27 @@ namespace TiaOpennessApp.Services
             /// <summary>Catalog PLC data types (the ones the tag templates use are copied into the project).</summary>
             public IReadOnlyList<TiaOpennessApp.Models.Catalog.PlcTypeDefinition> PlcTypes { get; set; } =
                 new List<TiaOpennessApp.Models.Catalog.PlcTypeDefinition>();
+
+            /// <summary>
+            /// Catalog kits. A sheet without stations whose first rows name a kit ("R-30iB Plus A05B-2600-S536")
+            /// is one device of that kit: name in the cell to its left, IP in a "DIRECCIÓN:" row.
+            /// </summary>
+            public IReadOnlyList<KitDefinition> Kits { get; set; } = new List<KitDefinition>();
+
+            /// <summary>
+            /// GSD devices of the catalog GSD library. Generation copies a GSD device from it as it is (modules
+            /// included), so a kit device gets the library device's modules (names, order) when it is there.
+            /// </summary>
+            public IReadOnlyList<GsdAmlDevice> GsdDevices { get; set; } = new List<GsdAmlDevice>();
+
+            /// <summary>
+            /// Copies of each allowed module option added to a kit device (option name → count), used when the
+            /// GSD library has no device of the kit's type.
+            /// </summary>
+            public IDictionary<string, int> KitModuleCounts { get; set; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["DIO 1024"] = 4,
+            };
         }
 
         public static Dictionary<string, IReadOnlyList<string>> DefaultBundles() =>
@@ -179,6 +201,9 @@ namespace TiaOpennessApp.Services
             public int HeaderRow;
             public string Family = string.Empty;
             public string HeadMlfb = string.Empty;
+
+            /// <summary>More order numbers on the header row after the head (server module, BusAdapter).</summary>
+            public List<string> ExtraMlfbs = new List<string>();
             public string HeadText = string.Empty;
             public string Cabinet = string.Empty;
             public int[]? Ip;
@@ -310,6 +335,9 @@ namespace TiaOpennessApp.Services
 
             // SEW controllers and axes
             ReadDrives(sheets, cpuName, field, catalog, options, usedIps, result);
+
+            // Devices of catalog kits (robots): one per sheet that names a kit.
+            ReadKitDevices(sheets, field, catalog, options, usedIps, result);
             AssignAxisAddresses(options, result);
             CheckAddressOverlaps(result);
 
@@ -402,6 +430,16 @@ namespace TiaOpennessApp.Services
                 HeadText = sheet.Cell(row, 12).Trim(),
                 Cabinet = sheet.Cell(row + 1, 9).Trim(),
             };
+            for (int c = 0; c < sheet.Width(row); c++)
+            {
+                foreach (Match m in MlfbRegex.Matches(sheet.Cell(row, c)))
+                {
+                    string mlfb = NormalizeMlfb(m);
+                    if (!mlfb.Equals(station.HeadMlfb, StringComparison.OrdinalIgnoreCase)
+                        && !station.ExtraMlfbs.Contains(mlfb, StringComparer.OrdinalIgnoreCase))
+                        station.ExtraMlfbs.Add(mlfb);
+                }
+            }
             for (int r = row + 1; r < Math.Min(sheet.Rows.Length, row + 4); r++)
             {
                 if (sheet.Cell(r, 3).Trim().ToUpperInvariant().StartsWith("DIRECCI", StringComparison.Ordinal))
@@ -543,9 +581,16 @@ namespace TiaOpennessApp.Services
             if (headKey.Length > 0)
                 doc.Modules.Add(new ModuleSpec { Device = device, ModuleName = device, Slot = 0, TypeKey = catalog.HeadModuleKey(headKey), Comment = "Root" });
 
-            // Bus adapter: from the bundle, or named in the head text ("IM 155-6 PN HF + BA 2xRJ45")
+            // Order numbers after the head on its row (server module, BusAdapter): as bundle parts.
+            List<string> extraParts = station.ExtraMlfbs
+                .Where(p => !bundleParts.Any(b => Compact(b) == Compact(p)))
+                .ToList();
+            if (extraParts.Count > 0)
+                bundleParts = bundleParts.Concat(extraParts).ToList();
+
+            // Bus adapter: from the bundle / header row, or named in the head text ("IM 155-6 PN HF + BA 2xRJ45")
             bool bundleHasBusAdapter = bundleParts.Any(IsBusAdapter);
-            foreach (string part in bundleParts.Where(IsBusAdapter))
+            foreach (string part in bundleParts.Where(IsBusAdapter).Take(1))
             {
                 string key = catalog.Resolve(part, CatalogItemRole.Module, result, sheet.Name, station.HeaderRow, $"BusAdapter (bundle {station.HeadMlfb})");
                 if (key.Length > 0)
@@ -618,7 +663,8 @@ namespace TiaOpennessApp.Services
             int nextSlot = (orderedCards.Count == 0 ? 0 : orderedCards.Max(c => c.Number)) + 1;
             foreach (string part in bundleParts.Where(p => !IsBusAdapter(p)))
             {
-                string key = catalog.Resolve(part, CatalogItemRole.Module, result, sheet.Name, station.HeaderRow, $"Bundle {station.HeadMlfb} part");
+                string key = catalog.Resolve(part, CatalogItemRole.Module, result, sheet.Name, station.HeaderRow,
+                    extraParts.Contains(part) ? $"Station '{station.Cabinet}' header module {part}" : $"Bundle {station.HeadMlfb} part");
                 if (key.Length == 0)
                     continue;
                 bool server = Compact(part).StartsWith("6ES71936PA", StringComparison.Ordinal);
@@ -801,6 +847,8 @@ namespace TiaOpennessApp.Services
             public string ModuleName = string.Empty;
             public string SubModuleName = string.Empty;
             public bool Safety;
+            public bool Kit;
+            public string TypeIdentifier = string.Empty;
             public int InputBytes;
             public int OutputBytes;
         }
@@ -843,12 +891,12 @@ namespace TiaOpennessApp.Services
                     if (m.InputBytes > 0)
                     {
                         used["I"].Add((start, start + m.InputBytes - 1));
-                        doc.ModuleAddresses.Add(new ModuleAddressSpec { Device = m.Device, ModuleName = m.ModuleName, SubModuleName = m.SubModuleName, IoType = "I", StartAddress = start, Length = m.InputBytes * 8 });
+                        doc.ModuleAddresses.Add(new ModuleAddressSpec { Device = m.Device, ModuleName = m.ModuleName, SubModuleName = m.SubModuleName, TypeIdentifier = m.TypeIdentifier, IoType = "I", StartAddress = start, Length = m.InputBytes * 8 });
                     }
                     if (m.OutputBytes > 0)
                     {
                         used["Q"].Add((start, start + m.OutputBytes - 1));
-                        doc.ModuleAddresses.Add(new ModuleAddressSpec { Device = m.Device, ModuleName = m.ModuleName, SubModuleName = m.SubModuleName, IoType = "Q", StartAddress = start, Length = m.OutputBytes * 8 });
+                        doc.ModuleAddresses.Add(new ModuleAddressSpec { Device = m.Device, ModuleName = m.ModuleName, SubModuleName = m.SubModuleName, TypeIdentifier = m.TypeIdentifier, IoType = "Q", StartAddress = start, Length = m.OutputBytes * 8 });
                     }
                     int size = Math.Max(m.InputBytes, m.OutputBytes);
                     low = Math.Min(low, start);
@@ -861,8 +909,11 @@ namespace TiaOpennessApp.Services
                         + (skipped > 0 ? $", {skipped} moved past ranges already in use" : string.Empty) + ").");
             }
 
-            Place(result.PendingAxisAddresses.Where(m => !m.Safety), options.AxisAddressStart, "Axis process data");
+            Place(result.PendingAxisAddresses.Where(m => !m.Safety && !m.Kit), options.AxisAddressStart, "Axis process data");
             Place(result.PendingAxisAddresses.Where(m => m.Safety), options.SafetyAddressStart, "Axis safety modules");
+            // Kit devices (robots): GSD submodules without module rows need their address rows, so they are
+            // always placed (after the axes; from byte 0 when the axes are left to TIA).
+            Place(result.PendingAxisAddresses.Where(m => m.Kit), options.AxisAddressStart ?? 0, "Kit device I/O");
         }
 
         /// <summary>Two modules whose I or Q ranges (real sizes) overlap: TIA would refuse one of them.</summary>
@@ -1201,6 +1252,237 @@ namespace TiaOpennessApp.Services
                 + $"{Math.Min(safetySlots, profile.SafetySlots)} safety module(s).");
         }
 
+        // ------------------------------------------------------------------ kit devices (robots)
+
+        /// <summary>
+        /// A sheet without stations or CPU whose first rows name a catalog kit (e.g. "R-30iB Plus
+        /// A05B-2600-S536") is one device of that kit: the device name is the nearest text to the left of
+        /// the kit name, the IP comes from a "DIRECCIÓN:" row (4 octets after it). The kit's allowed GSD
+        /// modules are added <see cref="Options.KitModuleCounts"/> times ("DIO 1024_1" ...).
+        /// </summary>
+        private static void ReadKitDevices(
+            List<Sheet> sheets,
+            CpuInterface? field,
+            CatalogIndex catalog,
+            Options options,
+            Dictionary<string, string> usedIps,
+            Result result)
+        {
+            List<KitDefinition> kits = options.Kits.Where(k => Collapse(k.Name).Length >= 6).ToList();
+            if (kits.Count == 0)
+                return;
+            foreach (Sheet sheet in sheets)
+            {
+                bool hasStations = Enumerable.Range(0, sheet.Rows.Length).Any(r =>
+                    sheet.Cell(r, 0).Trim().Equals("CPU", StringComparison.OrdinalIgnoreCase)
+                    || (RowContains(sheet, r, "CABECERA") && FindMlfb(sheet, r) != null));
+                if (hasStations)
+                    continue;
+                bool found = false;
+                for (int r = 0; r < Math.Min(sheet.Rows.Length, 10) && !found; r++)
+                {
+                    for (int c = 0; c < sheet.Width(r) && !found; c++)
+                    {
+                        string text = Collapse(sheet.Cell(r, c));
+                        if (text.Length == 0)
+                            continue;
+                        KitDefinition? kit = kits.FirstOrDefault(k => text.IndexOf(Collapse(k.Name), StringComparison.OrdinalIgnoreCase) >= 0);
+                        if (kit == null)
+                            continue;
+                        found = true;
+                        AddKitDevice(sheet, r, c, kit, field, catalog, options, usedIps, result);
+                    }
+                }
+            }
+        }
+
+        private static void AddKitDevice(
+            Sheet sheet,
+            int row,
+            int kitCol,
+            KitDefinition kit,
+            CpuInterface? field,
+            CatalogIndex catalog,
+            Options options,
+            Dictionary<string, string> usedIps,
+            Result result)
+        {
+            var doc = result.Document;
+            string name = string.Empty;
+            for (int c = kitCol - 1; c >= 0 && name.Length == 0; c--)
+                name = sheet.Cell(row, c).Trim();
+            if (name.Length == 0)
+            {
+                Error(result, sheet.Name, row, kitCol, $"Kit '{kit.Name}': no device name to the left of it.");
+                return;
+            }
+            if (!Regex.IsMatch(name, @"^[A-Za-z0-9_\-\.]+$"))
+            {
+                Error(result, sheet.Name, row, kitCol - 1, $"Device name '{name}' must use letters, digits, '_', '-' or '.'.");
+                return;
+            }
+            if (doc.Devices.Any(d => d.DeviceName.Equals(name, StringComparison.OrdinalIgnoreCase)))
+            {
+                Error(result, sheet.Name, row, kitCol - 1, $"Device name '{name}' is already used (another sheet or station).");
+                return;
+            }
+            if (sheet.Name.IndexOf(name, StringComparison.OrdinalIgnoreCase) < 0)
+                Warning(result, sheet.Name, row, kitCol - 1, $"Device name '{name}' is not part of the sheet name '{sheet.Name}'.");
+
+            CatalogEntry? deviceType = catalog.ByKey(kit.DeviceTypeKey);
+            if (deviceType == null)
+            {
+                Error(result, sheet.Name, row, kitCol, $"Kit '{kit.Name}': its device type {kit.DeviceTypeKey} is not in the catalog.");
+                return;
+            }
+            catalog.MarkUsed(deviceType);
+
+            // IP: "DIRECCIÓN:" followed by the 4 octets.
+            int[]? ip = null;
+            int ipRow = -1, ipCol = -1;
+            for (int r = 0; r < sheet.Rows.Length && ipRow < 0; r++)
+            {
+                for (int c = 0; c < sheet.Width(r); c++)
+                {
+                    if (sheet.Cell(r, c).Trim().ToUpperInvariant().StartsWith("DIRECCI", StringComparison.Ordinal))
+                    {
+                        ipRow = r;
+                        ipCol = c;
+                        ip = Octets(sheet, r, c + 1);
+                        break;
+                    }
+                }
+            }
+            if (ipRow < 0)
+                Error(result, sheet.Name, row, kitCol, $"Device '{name}': no \"DIRECCIÓN:\" row with its IP address.");
+            else if (ip == null)
+                Error(result, sheet.Name, ipRow, ipCol + 1, $"Device '{name}': invalid IP address.");
+            else
+            {
+                string text = Ip(ip);
+                if (usedIps.TryGetValue(text, out string? owner))
+                    Error(result, sheet.Name, ipRow, ipCol + 1, $"IP {text} of '{name}' is already used by '{owner}'.");
+                else
+                    usedIps[text] = name;
+                if (field?.Ip != null && field.Mask != null && !SameSubnet(ip, field.Ip, field.Mask))
+                    Error(result, sheet.Name, ipRow, ipCol + 1,
+                        $"IP {text} of '{name}' is not in the CPU subnet {field.Subnet} ({Ip(field.Ip)}/{Ip(field.Mask)}).");
+            }
+
+            doc.Devices.Add(new DeviceSpec
+            {
+                DeviceName = name,
+                TypeKey = kit.DeviceTypeKey,
+                Firmware = kit.Firmware,
+                Comment = kit.DeviceComment,
+                KitId = kit.Id,
+            });
+
+            // Fixed modules; the head module takes the device name (as a kit copy made in the editor).
+            var modules = kit.Modules.Select(m => new ModuleSpec
+            {
+                Device = name,
+                ModuleName = KitService.Expand(m.ModuleName, name),
+                Slot = m.Slot,
+                TypeKey = m.TypeKey,
+                Comment = m.Comment,
+            }).ToList();
+            string? head = KitInstanceService.HeadModuleName(modules, kit.DeviceTypeKey);
+            string Item(string moduleName) =>
+                head != null && moduleName.Equals(head, StringComparison.OrdinalIgnoreCase) ? name : moduleName;
+            foreach (ModuleSpec m in modules)
+            {
+                m.ModuleName = Item(m.ModuleName);
+                CatalogEntry? type = catalog.ByKey(m.TypeKey);
+                if (type == null)
+                    Error(result, sheet.Name, row, kitCol, $"Kit '{kit.Name}': module type {m.TypeKey} is not in the catalog.");
+                else
+                    catalog.MarkUsed(type);
+            }
+            doc.Modules.AddRange(modules);
+
+            // Interfaces: subnet / IO system from the kit; the first one gets the IP and PROFINET name.
+            for (int i = 0; i < kit.Interfaces.Count; i++)
+            {
+                KitInterface ki = kit.Interfaces[i];
+                if (ki.Subnet.Length > 0 && !doc.Subnets.Any(s => s.Name.Equals(ki.Subnet, StringComparison.OrdinalIgnoreCase)))
+                    doc.Subnets.Add(new SubnetSpec { Name = ki.Subnet, SubnetType = "PN/IE" });
+                doc.Interfaces.Add(new InterfaceSpec
+                {
+                    Device = name,
+                    InterfaceItem = ki.InterfaceItem,
+                    Subnet = ki.Subnet,
+                    IpAddress = i == 0 ? Ip(ip) : string.Empty,
+                    SubnetMask = ki.SubnetMask,
+                    PnDeviceName = i == 0 ? name.ToLowerInvariant() : string.Empty,
+                    MasterIoSystem = ki.MasterIoSystem,
+                    MasterIoSystemNumber = ki.MasterIoSystem.Length > 0 ? PlcIoSystemNumber : (int?)null,
+                });
+            }
+
+            // I/Q: the kit's fixed ranges and the allowed GSD modules, placed with the axes.
+            void Pending(string module, string subModule, List<KitAddress> ranges)
+            {
+                result.PendingAxisAddresses.Add(new AxisAddress
+                {
+                    Device = name,
+                    ModuleName = module,
+                    SubModuleName = subModule,
+                    Kit = true,
+                    TypeIdentifier = ranges[0].TypeIdentifier,
+                    InputBytes = ranges.Where(a => a.IoType == "I").Sum(a => (a.LengthBits + 7) / 8),
+                    OutputBytes = ranges.Where(a => a.IoType == "Q").Sum(a => (a.LengthBits + 7) / 8),
+                });
+            }
+            foreach (var g in kit.Addresses.GroupBy(a => (Item(KitService.Expand(a.ModuleName, name)), Item(KitService.Expand(a.SubModuleName, name)))))
+                Pending(g.Key.Item1, g.Key.Item2, g.ToList());
+
+            // GSD modules: the ones of the library device that generation will copy (same GSD file), else
+            // KitModuleCounts copies of each allowed GSD module ("DIO 1024_1"...).
+            string gsdFile = GsdAmlLibrary.GsdFile(deviceType.Identifier);
+            GsdAmlDevice? library = options.GsdDevices.FirstOrDefault(d =>
+                d.Identifier.Equals(deviceType.Identifier, StringComparison.OrdinalIgnoreCase))
+                ?? options.GsdDevices.FirstOrDefault(d => GsdAmlLibrary.GsdFile(d.Identifier).Equals(gsdFile, StringComparison.OrdinalIgnoreCase));
+            var added = new List<string>();
+            foreach (KitModuleOption option in kit.AllowedModules)
+            {
+                if (!string.IsNullOrWhiteSpace(option.TypeKey))
+                {
+                    if (options.KitModuleCounts.TryGetValue(option.Name, out int c) && c > 0)
+                        Warning(result, sheet.Name, row, kitCol, $"Device '{name}': module '{option.Name}' needs a slot; not added (add it in the editor).");
+                    continue;
+                }
+                var subModules = option.Addresses.GroupBy(a => a.SubModuleName).ToList();
+                List<string> moduleNames;
+                if (library != null)
+                {
+                    moduleNames = library.Modules
+                        .Where(m => subModules.All(g => m.SubModules.Any(s =>
+                            s.Equals(KitService.Expand(g.Key, name).Replace(KitDefinition.ModulePlaceholder, m.Name), StringComparison.OrdinalIgnoreCase))))
+                        .Select(m => m.Name)
+                        .ToList();
+                }
+                else
+                {
+                    int count = options.KitModuleCounts.TryGetValue(option.Name, out int c) ? c : 0;
+                    moduleNames = Enumerable.Range(1, Math.Max(0, count)).Select(n => $"{option.Name}_{n}").ToList();
+                    if (count > 0)
+                        Warning(result, sheet.Name, row, kitCol,
+                            $"Device '{name}': no GSD library device of type {deviceType.TypeKey}; {count} × '{option.Name}' assumed (generation may not find them).");
+                }
+                foreach (string moduleName in moduleNames)
+                    foreach (var g in subModules)
+                        Pending(moduleName, KitService.Expand(g.Key, name).Replace(KitDefinition.ModulePlaceholder, moduleName), g.ToList());
+                if (moduleNames.Count > 0)
+                    added.Add($"{option.Name}: {string.Join(", ", moduleNames)}");
+            }
+
+            result.Info.Add($"{sheet.Name} → {name} (kit {kit.Name}, {Ip(ip)})"
+                + (added.Count > 0 ? ": " + string.Join(", ", added) : string.Empty) + ".");
+        }
+
+        private static string Collapse(string text) => Regex.Replace(text ?? string.Empty, @"\s+", " ").Trim();
+
         private static string ControllerPrefix(string model)
         {
             Match m = Regex.Match(model, @"^[A-Z]+\d+", RegexOptions.IgnoreCase);
@@ -1257,6 +1539,9 @@ namespace TiaOpennessApp.Services
                 Used.TryGetValue(typeKey, out CatalogEntry? e) ? e.Description : string.Empty;
 
             public void MarkUsed(CatalogEntry entry) => Used[entry.TypeKey] = entry;
+
+            public CatalogEntry? ByKey(string typeKey) =>
+                _types.FirstOrDefault(t => t.TypeKey.Equals(typeKey, StringComparison.OrdinalIgnoreCase));
 
             /// <summary>The MOVI-C controller head type for a model such as "UHX65A".</summary>
             public CatalogEntry? FindGsdHead(string model)

@@ -881,7 +881,7 @@ el converteix en la base de dades de hardware d'un projecte. Després es genera 
   (pestanyes `MOTORS` i `SEW COM`): un mòdul de dades de procés per eix (MDX90A = 8 paraules,
   MCX91A = 5) i un mòdul PROFIsafe `F-<eix>` per a cada eix amb `CSB`.
 - **Plantilles de tags del catàleg**: cada mòdul d'un tipus amb plantilles (vegeu 23f) rep els
-  seus tags (p. ex. `UM1_DC_in` / `F-UM1_DC_in` dels eixos SEW), a l'inici I/Q del mòdul + offset, i
+  seus tags (p. ex. `UM1_DC_IN` / `F-UM1_DC_IN` dels eixos SEW), a l'inici I/Q del mòdul + offset, i
   els tipus PLC que fan servir es copien a la base de dades del projecte. Un mòdul sense adreça fixa
   (`tia`) no en rep i surt un avís.
 - **Noms**: estacions `PN<octet>` (`PN03`), targetes `PN03_<n>` a l'slot n, nom PN `pn03`, taula de
@@ -898,6 +898,16 @@ el converteix en la base de dades de hardware d'un projecte. Després es genera 
   `6ES7155-6AA00/01/02-0BN0` (IM 155-6PN ST + server module + BA 2xRJ45). Per afegir-ne més,
   `--bundles=<fitxer>` amb una línia per bundle: `bundle; capçal; component; component…`
   (`#` = comentari).
+- **Altres referències a la fila de la capçalera** (p. ex. `6ES7193-6PA00-0AA0` a Q1, després de la
+  del capçal): es tracten com les parts d'un bundle. El mòdul servidor va a l'slot següent a l'última
+  targeta (`Server module_1`), i un BusAdapter va al capçal. També s'accepta l'escriptura `6ES7-193-…`.
+- **Dispositius de kits del catàleg (robots)**: una pestanya sense estacions que, a les primeres
+  files, té el nom d'un kit (p. ex. `R-30iB Plus A05B-2600-S536`) és un dispositiu d'aquest kit. El
+  nom és la cel·la de l'esquerra (`RB1`); la IP surt d'una fila `DIRECCIÓN:` seguida dels 4 octets
+  (si no hi és, es dona error); el nom PN és el nom en minúscules (`rb1`). La resta (tipus,
+  interfície i subxarxa) surt del kit. Els mòduls GSD són els del dispositiu de la biblioteca GSD del
+  catàleg, que és el que es copia en generar: per al S536, `DIO1`, `DIO2` i `REC` (`DIO 1024`). Les
+  adreces es posen després dels eixos, amb la mateixa adreça d'entrada i sortida.
 - **Adreces**: l'inici de cada targeta és el del full; la longitud és la mida real del mòdul (si el
   full en diu una altra, surt com a informació). Els eixos SEW no tenen adreça al full: les dades de
   procés van des del byte 800 (`--axis-start`) i els mòduls PROFIsafe des del 500
@@ -906,6 +916,7 @@ el converteix en la base de dades de hardware d'un projecte. Després es genera 
 - **Comprovacions** (error = no s'escriu res): E/S contra adreça, etiqueta contra adreça, adreça
   dins dels bytes de la targeta, símbols / adreces / IP repetits, IP dins de la subxarxa de la CPU,
   targetes consecutives, primera targeta ET200SP amb BaseUnit clara, ordre del cable a SEW COM,
+  noms de dispositiu repetits (p. ex. dues pestanyes de robot amb el mateix nom),
   referències que no són al catàleg, adreces que se solapen. Cada error indica `full!cel·la`.
 - **Tipus nous**: els mòduls GSD dels eixos que no són al catàleg es creen i es llisten com a
   `NEW TYPE`; s'han d'afegir al catàleg font i publicar (`--catalog-source-init <Catalog.db> <csv>`

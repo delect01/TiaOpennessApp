@@ -166,6 +166,15 @@ namespace TiaOpennessApp.Services
             }
         }
 
+        /// <summary>Kits of a catalog .db (source or published); empty for a Catalog.csv or a project hardware .db.</summary>
+        public static List<TiaOpennessApp.Models.Catalog.KitDefinition> LoadCatalogKits(string catalogPath)
+        {
+            if (!File.Exists(catalogPath) || !catalogPath.EndsWith(TiaoPaths.DbExtension, StringComparison.OrdinalIgnoreCase))
+                return new List<TiaOpennessApp.Models.Catalog.KitDefinition>();
+            using (var db = CatalogDatabase.OpenReadOnly(catalogPath))
+                return HasTable(db, "kits") ? CatalogDatabase.LoadKits(db) : new List<TiaOpennessApp.Models.Catalog.KitDefinition>();
+        }
+
         private static bool HasTable(Microsoft.Data.Sqlite.SqliteConnection db, string table)
         {
             using (var command = db.CreateCommand())

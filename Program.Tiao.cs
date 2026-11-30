@@ -642,6 +642,7 @@ namespace TiaOpennessApp
             string catalogSource;
             List<TiaOpennessApp.Models.Catalog.TagTemplate> tagTemplates;
             List<TiaOpennessApp.Models.Catalog.PlcTypeDefinition> plcTypes;
+            List<TiaOpennessApp.Models.Catalog.KitDefinition> kits;
             if (!string.IsNullOrWhiteSpace(catalogPath))
             {
                 catalogSource = Path.GetFullPath(catalogPath);
@@ -649,6 +650,7 @@ namespace TiaOpennessApp
                 {
                     types = HardwareDbService.LoadCatalogTypes(catalogSource);
                     (tagTemplates, plcTypes) = HardwareDbService.LoadCatalogTagTemplates(catalogSource);
+                    kits = HardwareDbService.LoadCatalogKits(catalogSource);
                 }
                 catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is Microsoft.Data.Sqlite.SqliteException)
                 {
@@ -669,10 +671,29 @@ namespace TiaOpennessApp
                 types = approved.Types;
                 tagTemplates = approved.TagTemplates;
                 plcTypes = approved.PlcTypes;
+                kits = approved.Kits;
                 referenceAml ??= GsdAmlLibrary.PackagePath(approved.PackageDir);
             }
 
-            var options = new EngineeringExcelReader.Options { Catalog = types, TagTemplates = tagTemplates, PlcTypes = plcTypes };
+            var options = new EngineeringExcelReader.Options { Catalog = types, TagTemplates = tagTemplates, PlcTypes = plcTypes, Kits = kits };
+
+            // GSD library: the one generation copies GSD devices from (approved catalog), else the catalog source's.
+            string? gsdLibrary = ApprovedCatalogGsdAml();
+            if (gsdLibrary == null && catalogSource.EndsWith(TiaoPaths.DbExtension, StringComparison.OrdinalIgnoreCase)
+                && File.Exists(GsdAmlLibrary.SourcePath(catalogSource)))
+                gsdLibrary = GsdAmlLibrary.SourcePath(catalogSource);
+            if (gsdLibrary != null)
+            {
+                try
+                {
+                    options.GsdDevices = GsdAmlLibrary.Read(gsdLibrary);
+                    Console.WriteLine($"GSD library: {options.GsdDevices.Count} device(s) ({gsdLibrary})");
+                }
+                catch (Exception ex) when (ex is IOException || ex is System.Xml.XmlException)
+                {
+                    Console.WriteLine($"(GSD library not readable: {ex.Message})");
+                }
+            }
             if (tagTemplates.Count > 0)
                 Console.WriteLine($"Tag templates: {tagTemplates.Count} for {tagTemplates.Select(t => t.TypeKey).Distinct(StringComparer.OrdinalIgnoreCase).Count()} module type(s), "
                     + $"{plcTypes.Count} PLC data type(s)");

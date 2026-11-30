@@ -398,7 +398,8 @@ namespace TiaOpennessApp.Services
             // fins a 4000 intents per adreça i semblava que l'app es penjava.
             // Límit d'intents, i si l'error no és de col·lisió (sempre el mateix
             // missatge des del principi, p. ex. adreça no modificable) es para aviat.
-            int len = Math.Max(2, SafeNumber(address.Length));
+            // Address.Length is in bits; the cursor moves in bytes (a 1024-bit robot module = 128 bytes).
+            int len = Math.Max(2, Bytes(SafeNumber(address.Length)));
             if (len % 2 != 0) len++;
             string? firstError = null;
             int sameErrorCount = 0;

@@ -14,6 +14,19 @@ namespace TiaOpennessApp.Services
         public string SourceName { get; set; } = string.Empty;
         /// <summary>Head (DAP) type identifier, e.g. "GSD:GSDML-...XML/DAP/UHX25 V5.0".</summary>
         public string Identifier { get; set; } = string.Empty;
+
+        /// <summary>Modules plugged in the library device (position order); copies keep them as they are.</summary>
+        public List<GsdAmlModule> Modules { get; set; } = new List<GsdAmlModule>();
+    }
+
+    public sealed class GsdAmlModule
+    {
+        public string Name { get; set; } = string.Empty;
+        public int Position { get; set; }
+        public string Identifier { get; set; } = string.Empty;
+
+        /// <summary>Names of its submodules (e.g. "DIO 1024").</summary>
+        public List<string> SubModules { get; set; } = new List<string>();
     }
 
     /// <summary>
@@ -103,9 +116,36 @@ namespace TiaOpennessApp.Services
                         Name = name,
                         SourceName = name.StartsWith(NamePrefix, StringComparison.Ordinal) ? name.Substring(NamePrefix.Length) : name,
                         Identifier = d.Identifier!,
+                        Modules = ModulesOf(d.Device),
                     };
                 })
                 .ToList();
+        }
+
+        /// <summary>GSD modules ("/M/" type identifier) of a device, with their submodule names.</summary>
+        private static List<GsdAmlModule> ModulesOf(XElement device)
+        {
+            string? Attr(XElement e, string name) => e.Elements("Attribute")
+                .FirstOrDefault(a => (string?)a.Attribute("Name") == name)?.Element("Value")?.Value;
+            return device.Descendants("InternalElement")
+                .Select(e => (Element: e, Id: Attr(e, "TypeIdentifier") ?? string.Empty))
+                .Where(m => m.Id.StartsWith("GSD:", StringComparison.OrdinalIgnoreCase) && m.Id.IndexOf("/M/", StringComparison.OrdinalIgnoreCase) >= 0)
+                .Select(m => new GsdAmlModule
+                {
+                    Name = (string?)m.Element.Attribute("Name") ?? string.Empty,
+                    Position = int.TryParse(Attr(m.Element, "PositionNumber"), out int p) ? p : 0,
+                    Identifier = m.Id,
+                    SubModules = m.Element.Elements("InternalElement").Select(s => (string?)s.Attribute("Name") ?? string.Empty).ToList(),
+                })
+                .OrderBy(m => m.Position)
+                .ToList();
+        }
+
+        /// <summary>The GSD file part of a type identifier ("GSD:GSDML-...XML").</summary>
+        public static string GsdFile(string identifier)
+        {
+            int xml = identifier.IndexOf(".XML", StringComparison.OrdinalIgnoreCase);
+            return xml > 0 ? identifier.Substring(0, xml + 4) : identifier;
         }
 
         /// <summary>Whether <paramref name="aml"/> has a device of the GSD type <paramref name="identifier"/>.</summary>
