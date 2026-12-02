@@ -111,6 +111,7 @@ namespace Tiao.Admin
             KitList.ItemsSource = kits.Select(k => new KitItem(k)).ToList();
             ReloadPackages(packages);
             ReloadFiles();
+            TagTemplatesTab.Load(_sourcePath, (text, error) => Status(text, error));
             Status($"{types.Count} types, {kits.Count} kits, {packages.Count} block packages.");
 
             string? id = selectKitId ?? _kit?.Id;

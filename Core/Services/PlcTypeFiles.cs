@@ -39,6 +39,27 @@ namespace TiaOpennessApp.Services
             return types;
         }
 
+        /// <summary>
+        /// <see cref="ReadFolder"/> for the catalog: the "types" folder of an --extract-program
+        /// (sibling of ProgramBlocks.db) has one sub-folder per PLC (types\&lt;PLC&gt;\&lt;group&gt;); the PLC
+        /// name is not part of the group, or generation would create a folder with it.
+        /// </summary>
+        public static List<PlcTypeDefinition> ReadFolderForCatalog(string folder)
+        {
+            List<PlcTypeDefinition> types = ReadFolder(folder);
+            string full = Path.GetFullPath(folder).TrimEnd('\\', '/');
+            if (string.Equals(Path.GetFileName(full), "types", StringComparison.OrdinalIgnoreCase)
+                && File.Exists(Path.Combine(Path.GetDirectoryName(full)!, "ProgramBlocks.db")))
+            {
+                foreach (PlcTypeDefinition type in types)
+                {
+                    int slash = type.GroupPath.IndexOf('/');
+                    type.GroupPath = slash < 0 ? string.Empty : type.GroupPath.Substring(slash + 1);
+                }
+            }
+            return types;
+        }
+
         /// <summary>Writes each type as &lt;folder&gt;\&lt;group&gt;\&lt;name&gt;.xml (characters not allowed in file names become '_').</summary>
         public static void WriteFolder(string folder, IEnumerable<PlcTypeDefinition> types)
         {

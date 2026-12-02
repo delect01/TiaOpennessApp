@@ -980,6 +980,10 @@ UHX65-RV60_FS;{NAME}_IN;I;0;"F-I/O module_IN";{DEVICE}_F-I/O module;
   plantilles (i els que aquests fan servir); un tipus que falta és un error.
 - Les plantilles d'un tipus es reemplacen senceres; els tipus PLC s'afegeixen o reemplacen per nom.
 - Cal **publicar** el catàleg perquè els projectes les tinguin.
+- **A TIAO** (administrador): *Catalog › Tag templates*. Llista de tipus amb plantilles, graella
+  editable per tipus (*Add type*, *Save templates*, *Delete templates*), *Import CSV…* / *Export CSV…*
+  amb el mateix format, i els tipus PLC del catàleg amb qui els fa servir: *Import from folder…* (XML
+  exportats, també la carpeta `types` d'un `--extract-program`) i *Delete unused*.
 - A la base de dades del projecte els tipus van a la taula `plc_types` (esquema v4) i als CSV a la
   carpeta `PlcTypes\`. En generar a TIA (`--generate-hardware`), els tipus que falten al PLC
   s'importen (a la seva carpeta) abans de crear els tags; els que ja hi són no es toquen.

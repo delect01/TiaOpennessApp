@@ -429,6 +429,26 @@ namespace TiaOpennessApp.Services
         public static int DeleteTagTemplates(SqliteConnection connection, string typeKey) =>
             ExecuteCount(connection, "DELETE FROM tag_templates WHERE type_key = @k;", ("@k", typeKey));
 
+        /// <summary>
+        /// PLC data types no template needs: not used by any template, directly or through another type.
+        /// </summary>
+        public static List<string> UnusedPlcTypes(SqliteConnection connection)
+        {
+            List<PlcTypeDefinition> all = LoadPlcTypes(connection);
+            IEnumerable<string> used = LoadTagTemplates(connection).Select(t => t.PlcTypeName).Where(n => n != null).Select(n => n!);
+            var needed = new HashSet<string>(PlcTypeFiles.Closure(used, all, out _).Select(t => t.Name), StringComparer.OrdinalIgnoreCase);
+            return all.Where(t => !needed.Contains(t.Name)).Select(t => t.Name).ToList();
+        }
+
+        /// <summary>Deletes PLC data types by name; returns how many were deleted.</summary>
+        public static int DeletePlcTypes(SqliteConnection connection, IEnumerable<string> names)
+        {
+            int count = 0;
+            foreach (string name in names)
+                count += ExecuteCount(connection, "DELETE FROM plc_types WHERE name = @n;", ("@n", name));
+            return count;
+        }
+
         // ------------------------------------------------------------------ schema
 
         private const string SchemaV1 = @"

@@ -1,0 +1,97 @@
+<UserControl x:Class="Tiao.Admin.TagTemplatesView"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:sys="clr-namespace:System;assembly=mscorlib"
+        >
+    <Grid Margin="6">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="6" />
+            <RowDefinition Height="200" />
+        </Grid.RowDefinitions>
+
+        <!-- Whole-catalog actions -->
+        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,6">
+            <Button Content="Import CSV…" Click="ImportCsv_Click"
+                    ToolTip="TypeKey;Name;IoType;Offset;DataType;TagTable;Comment — replaces the templates of every type in the file" />
+            <Button Content="Export CSV…" Click="ExportCsv_Click" />
+            <TextBlock VerticalAlignment="Center" Margin="12,0,0,0" Style="{StaticResource SecondaryText}" TextWrapping="Wrap"
+                       Text="Every module of a type gets these tags when an engineering workbook is imported. Publish the catalog to make changes available." />
+        </StackPanel>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="300" />
+                <ColumnDefinition Width="6" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Module types with templates -->
+            <DockPanel Grid.Column="0">
+                <StackPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                    <ComboBox x:Name="AddTypeBox" IsEditable="True" IsTextSearchEnabled="True" Margin="0,2"
+                              ToolTip="Catalog module type to give templates to" />
+                    <StackPanel Orientation="Horizontal">
+                        <Button Content="Add type" Click="AddType_Click" />
+                        <Button Content="Delete templates" Click="DeleteType_Click" Margin="0" />
+                    </StackPanel>
+                </StackPanel>
+                <ListBox x:Name="TypeList" SelectionChanged="TypeList_SelectionChanged" DisplayMemberPath="Display" />
+            </DockPanel>
+
+            <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" />
+
+            <!-- Templates of the selected type -->
+            <DockPanel Grid.Column="2" x:Name="TemplatePanel" IsEnabled="False">
+                <StackPanel DockPanel.Dock="Top">
+                    <TextBlock x:Name="TypeHeader" Style="{StaticResource SectionHeader}" Margin="0,0,0,4" />
+                    <TextBlock Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,6"
+                               Text="{}{NAME} = module name (UM1_DC), {DEVICE} = device (122PN). Offset = byte from the module's I/Q start, or byte.bit for a Bool. Type: Bool, Byte, Word, Int, DWord… or a PLC data type in quotes (&quot;PD MDX90A_IN&quot;). Empty tag table = {DEVICE}." />
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,6,0,0">
+                    <Button Content="Save templates" Click="Save_Click" Style="{StaticResource PrimaryButton}" />
+                    <Button Content="Discard changes" Click="Discard_Click" />
+                    <TextBlock x:Name="PreviewText" VerticalAlignment="Center" Margin="8,0" Style="{StaticResource SecondaryText}" />
+                </StackPanel>
+                <DataGrid x:Name="TemplateGrid" AutoGenerateColumns="False" CanUserAddRows="True" CanUserDeleteRows="True"
+                          HeadersVisibility="Column" CellEditEnding="TemplateGrid_CellEditEnding">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="180" />
+                        <DataGridComboBoxColumn Header="I/Q" SelectedItemBinding="{Binding IoType}" Width="50">
+                            <DataGridComboBoxColumn.ItemsSource>
+                                <x:Array Type="{x:Type sys:String}">
+                                    <sys:String>I</sys:String>
+                                    <sys:String>Q</sys:String>
+                                </x:Array>
+                            </DataGridComboBoxColumn.ItemsSource>
+                        </DataGridComboBoxColumn>
+                        <DataGridTextColumn Header="Offset" Binding="{Binding Offset}" Width="60" />
+                        <DataGridTextColumn Header="Data type" Binding="{Binding DataType}" Width="190" />
+                        <DataGridTextColumn Header="Tag table" Binding="{Binding TagTable}" Width="190" />
+                        <DataGridTextColumn Header="Comment" Binding="{Binding Comment}" Width="*" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+        </Grid>
+
+        <GridSplitter Grid.Row="2" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
+
+        <!-- PLC data types -->
+        <DockPanel Grid.Row="3">
+            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,4,0,4">
+                <TextBlock Text="PLC data types in the catalog" Style="{StaticResource SectionHeader}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                <Button Content="Import from folder…" Click="ImportPlcTypes_Click"
+                        ToolTip="Folder of PLC data type XML exports (e.g. &lt;P&gt;\Program\types of an --extract-program). Imports the types the templates use, and updates those already in the catalog." />
+                <Button Content="Delete unused" Click="DeleteUnusedPlcTypes_Click" />
+            </StackPanel>
+            <DataGrid x:Name="PlcTypesGrid" IsReadOnly="True" AutoGenerateColumns="False" HeadersVisibility="Column">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="220" />
+                    <DataGridTextColumn Header="Folder in TIA" Binding="{Binding GroupPath}" Width="200" />
+                    <DataGridTextColumn Header="Used by" Binding="{Binding UsedBy}" Width="*" />
+                </DataGrid.Columns>
+            </DataGrid>
+        </DockPanel>
+    </Grid>
+</UserControl>
