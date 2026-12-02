@@ -3,7 +3,7 @@
 > Tracking document for the `TiaOpennessApp` project.
 > Each phase has a verification/approval gate. Tick the boxes as they are
 > completed and update the **Global progress** table.
-> Last update: 2026-09-21
+> Last update: 2026-12-02
 > See [`README.md`](./README.md) for the current state of the application.
 
 ---
@@ -27,7 +27,7 @@
 | P8 - Interfaces and IPs | Done | Yes |
 | P9 - Full flow + auto-comparison | Done | Yes |
 | D3 - I/O tags + hardware address map | Done | Yes |
-| X - Engineering workbook import | Done (generation verified in TIA) | Pending user test |
+| X - Engineering workbook import | Done (+ tag templates, robots, IO-Link, potential groups; verified in TIA 2026-12-02) | Pending user test |
 | F10+ - Future work | Pending | - |
 
 ---
@@ -762,12 +762,44 @@ ENGINYERIA.xlsx (CPU82, PN03, PN10 ET200eco, PN25, 122PN UHX65 with 23 axes, 123
 addresses and tags equal to the workbook. The 4 SEW module types were added to the admin catalog
 source (to be published).
 
+### Extensions (2026-11-26 … 2026-12-02)
+- [x] **Tag names** `I_` / `Q_` prefix (user rule); tag extraction module ranges fixed (bits vs bytes). `fa6b45f`
+- [x] **Catalog tag templates** (catalog schema v4: `tag_templates`, `plc_types`; project db v4
+      `plc_types`): every module of a type gets its tags (`{NAME}`, `{DEVICE}`, offset, elementary type
+      or PLC data type); the PLC data types are imported into the PLC before the tags. SEW PD and
+      PROFIsafe templates loaded into the admin catalog. CLI `--catalog-set-tag-templates`,
+      `--catalog-tag-templates`, `--catalog-delete-tag-templates`. Verified in TIA (6 UDTs, 532 tags,
+      extracted = generated). `572f799`
+- [x] **Header-row modules**: other order numbers on the station header row (server module, BusAdapter)
+      are added like bundle parts. `007c1f6`
+- [x] **Robots from catalog kits**: a sheet naming a catalog kit (`R-30iB Plus A05B-2600-S536`) is a
+      device of that kit; IP from `DIRECCIÓN`; GSD modules from the catalog GSD library (DIO1, DIO2,
+      REC). `007c1f6`
+- [x] **Robot signals (user decision 2026-12-01: one tag per signal, no UDT)**: `PROFINET <byte>`
+      fixes the kit modules (contiguous, I = Q); INPUT side = PLC %Q, OUTPUT side = PLC %I; bits as
+      Bool (`Q_RB1_DI17`, `I_RB1_DO33`), groups as Int (`Q_RB1_GI4` %QW). 273 tags per robot. `555e7b8`
+- [x] **ET200eco IO-Link ports**: rows `I100..102` + `IO-Link <n>` → address of `Port_<n>` of
+      `4 IO-L` (length = TIA port size, 3 bytes); a Word tag at the first byte (user choice; same as
+      the manual project). `d4a9b65`
+- [x] **ET200SP potential groups**: the card's BaseUnit is stored per module (project db v5
+      `modules.base_unit`, `BaseUnit` column in Modules.csv) and written to TIA's `BaseUnit` attribute,
+      from which TIA sets `PotentialGroup` (light = new group). `--extract-hardware` reads it back
+      (round trip 42/42). `bc648f9`
+- [x] **TIAO › Catalog › Tag templates** tab: templates per type (editable grid), CSV import /
+      export, PLC data types with their users, import from a folder, delete unused. `2e9055f`
+
+Result 2026-12-02: ENGINYERIA.xlsx → 0 errors → TIA (ENG16): 8 devices, 104 modules plugged with
+their BaseUnits, 190 addresses, 6 PLC data types, 1082 tags, 0 errors.
+
 ### Open
-- IO-Link master ports (ET200eco) and their tags are not imported.
-- ET200SP potential groups (BaseUnit light/dark) are only checked, not generated.
 - The approved catalog's GSD devices AML must contain every MOVI-C controller model used (it is
   the default reference AML and the generation golden of imported projects): set it again from the
   TEMPLATE's AML (*Catalog › Files › GSD devices AML…*) and publish.
+- IO-Link ports: only input ports, at TIA's default port size; the port mode / IO-Link device is
+  not configured.
+- Validation warns "module '4 IO-L' not in Modules" for the built-in IO-Link module (harmless).
+- Unused PLC data types `UDT_ROBOT_IN/OUT` are still in the admin catalog (*Delete unused*), then
+  publish.
 
 TIAO: *Hardware › Import an electrical-engineering workbook* (Import / Check only), 2026-11-25.
 Real module sizes (user, 2026-11-25): the catalog GSD AML has only GSD devices, so for the real size
@@ -818,3 +850,7 @@ catalog).
 | 2026-11-18 | H | **Kits: comparació i firmware**: `KitMatcher` compara les interfícies per subxarxa + sistema IO (el nom depèn de l'idioma de TIA o d'un canvi de nom: "Interfaz PROFINET" / "PROFINET interface" / "CAMPO") i el mòdul cap (CPU, IM, DAP: tipus = tipus de l'estació) per slot + tipus, no pel nom; firmware "V1,7" = "V1.7". L'extracció llegeix el firmware de l'equip a TIA (`FirmwareVersion`) i només si no en té l'agafa de l'identificador del catàleg, i només si sembla una versió (abans "16O" d'un GSD). TEMPLATE contra el catàleg aprovat V1.0.4: Robot1/Robot2 enllaçats; queden diferències reals (PLC V3.1 vs kit V3.0, IM155 V6.2 vs V4.2, rangs F-DI, CM 4xIO-Link, UFR amb 03 process data words) i 9 equips de tipus sense kit. Fix també a TIAO New kit: ofereix afegir al catàleg els tipus del projecte que hi falten. |
 | 2026-11-25 | X | **Importació del full d'enginyeria elèctrica** (`--import-engineering`): estacions ET200SP/ET200eco, CPU i interfícies, controladors SEW MOVI-C amb eixos i mòduls PROFIsafe (perfils apresos de l'AML de referència), bundles IM, adreces dels eixos (PD des de 800, F des de 500), mida real dels mòduls, comprovacions amb `full!cel·la`. Correccions del generador: còpia GSD sense mòduls aliens, ET200eco pel cap, F-DQ amb Q acoblada, fase A2, nom PN. ENGINYERIA.xlsx → 0 errors → TIA: 6 dispositius, 104 mòduls, 174 adreces, 412 tags, 0 errors; re-extracció igual al full. 4 tipus SEW afegits al catàleg font. |
 | 2026-11-25 | X | **TIAO: botó d'importació del full d'enginyeria** (*Hardware › Import an electrical-engineering workbook*: full, nom de projecte, AML de referència, inici de les adreces dels eixos; *Import workbook* / *Check only*; CSV a `<P>\Csv`). Prova completa amb el catàleg 1.0.5 (AML GSD nou amb UHX65) i sense AML de la TEMPLATE: importació 0 errors, generació a TIA 174 adreces / 412 tags / 0 errors. **Catàleg base d'`--extract-hardware`**: accepta també la base de dades de hardware d'un projecte (abans petava amb `no such table: types` després de tota la feina a TIA) i es llegeix abans d'obrir TIA. |
+| 2026-11-27 | X | **Plantilles de tags al catàleg** (esquema v4 `tag_templates` + `plc_types`; db de projecte v4): tags per tipus de mòdul amb `{NAME}`/`{DEVICE}` i tipus PLC importats abans dels tags; CLI `--catalog-set-tag-templates` / `--catalog-tag-templates` / `--catalog-delete-tag-templates`; prefixos `I_`/`Q_`. Verificat a TIA (6 UDT, 532 tags). |
+| 2026-11-30 | X | **Mòduls de la fila de capçalera i robots des de kits del catàleg**: mòdul servidor a la Q1 de l'estació; full de robot = dispositiu del kit (IP de `DIRECCIÓN`, mòduls GSD DIO1/DIO2/REC de la biblioteca GSD del catàleg). Verificat a TIA. |
+| 2026-12-02 | X | **Senyals dels robots** (un tag per senyal amb descripció, decisió de l'usuari): `PROFINET <byte>` fixa els mòduls; Bool per bit, Int per grup; 273 tags per robot. **Ports IO-Link ET200eco**: adreça de `Port_n` del full + tag Word. **Grups de potencial ET200SP**: BaseUnit per mòdul (db v5), escrita a TIA i llegida en extreure. Verificat a TIA (ENG16: 1082 tags, 0 errors). |
+| 2026-12-02 | X | **TIAO › Catalog › Tag templates**: graella de plantilles per tipus, importació/exportació CSV, tipus PLC amb qui els fa servir, importació des de carpeta i esborrat dels no usats. |
