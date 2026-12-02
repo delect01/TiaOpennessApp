@@ -19,23 +19,19 @@ using Siemens.Engineering.HW.Features;
 using Siemens.Engineering.SW;
 using Siemens.Engineering.SW.Blocks;
 using TiaOpennessApp.Models;
+using TiaOpennessApp.Models.Catalog;
 using TiaOpennessApp.Models.Database;
 using TiaOpennessApp.Models.Generation;
 using TiaOpennessApp.Services;
 
 namespace TiaOpennessApp
 {
-    class Program
+    partial class Program
     {
         private static readonly JsonSerializerOptions JsonOptions = new()
         {
             WriteIndented = true,
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        };
-
-        private static readonly JsonSerializerOptions ConfigJsonOptions = new()
-        {
-            WriteIndented = true,
         };
 
         private static IConfigurationRoot? _appConfig;
@@ -62,164 +58,29 @@ namespace TiaOpennessApp
         {
             try { Console.OutputEncoding = System.Text.Encoding.UTF8; } catch { }
 
-            AppPaths.EnsureUserData();
-
             if (args.Length > 0)
-            {
-                RunCliMode(args);
-                return;
-            }
-
-            Console.WriteLine("╔════════════════════════════════════════════════╗");
-            Console.WriteLine("║      EQUIPCERAMIC S.A. - Engineering Tool      ║");
-            Console.WriteLine("║       TIA Portal Openness V21 / .NET 4.8       ║");
-            Console.WriteLine("║             VERSION 1.0.0 (delect01)           ║");
-            Console.WriteLine("╚════════════════════════════════════════════════╝");
-            Console.WriteLine();
-
-            using var connection = new TiaConnection();
-
-            try
-            {
-                string mode = (AppConfig["TiaPortal:Mode"] ?? "Auto").ToLowerInvariant();
-                bool forceHeadless = mode.Contains("without") || mode.Contains("headless") || mode.Contains("no");
-                bool forceWithUi = mode.Contains("with") || mode.Contains("ui");
-
-                if (forceHeadless)
-                {
-                    Console.WriteLine("Connecting to TIA Portal headless (no GUI)...");
-                    connection.ConnectHeadless();
-                }
-                else if (forceWithUi)
-                {
-                    Console.WriteLine("Connecting to TIA Portal with user interface...");
-                    connection.ConnectWithUi();
-                }
-                else
-                {
-                    Console.WriteLine("Connecting to TIA Portal (auto)...");
-                    connection.ConnectAuto();
-                }
-
-                if (connection.AttachedToExisting)
-                    Console.WriteLine("TIA Portal was already open -> attached. It will stay open after the tasks.");
-                else
-                    Console.WriteLine("TIA Portal was not open -> started headless (no GUI).");
-
-                Console.WriteLine("Connected.\n");
-            }
-            catch (Exception ex)
-            {
-                Console.ForegroundColor = ConsoleColor.Red;
-                Console.WriteLine($"\nERROR connecting to TIA Portal: {ex.Message}");
-                Console.WriteLine($"  Type: {ex.GetType().FullName}");
-                for (var inner = ex.InnerException; inner != null; inner = inner.InnerException)
-                    Console.WriteLine($"  Inner: {inner.GetType().FullName}: {inner.Message}");
-                if (ex.Message.IndexOf("not permitted", StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    Console.WriteLine();
-                    Console.WriteLine("The executable is not in the TIA Portal Openness V21 AllowList.");
-                    Console.WriteLine("Run fix_allowlist.bat as Administrator, then start the app again.");
-                    Console.WriteLine("Check the current entry with: TiaOpennessApp.exe --check-allowlist");
-                }
-                else if (ex.Message.IndexOf("elevation", StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    Console.WriteLine();
-                    Console.WriteLine("Starting TIA Portal needs an elevated process on this machine.");
-                    Console.WriteLine("Launch the tool from an elevated console (or run run_app.bat elevated).");
-                }
-                if (Environment.GetEnvironmentVariable("TIA_OPENNESS_DEBUG") == "1")
-                    Console.WriteLine(ex.ToString());
-                Console.ResetColor();
-                Console.WriteLine("\nDone. Press any key to exit.");
-                WaitForKey();
-                return;
-            }
-
-            bool exitRequested = false;
-            while (!exitRequested)
             {
                 try
                 {
-                    Console.WriteLine("┌──────────────────────────────────────┐");
-                    Console.WriteLine("│               MAIN MENU              │");
-                    Console.WriteLine("├──────────────────────────────────────┤");
-                    Console.WriteLine("│  1. Open an existing project         │");
-                    Console.WriteLine("│  2. Create a new project             │");
-                    Console.WriteLine("│  3. Generate project from documents  │");
-                    Console.WriteLine("│  4. Import CSVs to SQLite database   │");
-                    Console.WriteLine("│  5. Export SQLite database to CSVs   │");
-                    Console.WriteLine("│  6. Generate blocks into template    │");
-                    Console.WriteLine("│  0. Exit                             │");
-                    Console.WriteLine("└──────────────────────────────────────┘");
-                    Console.Write("Select: ");
-                    string? choice = Console.ReadLine()?.Trim();
-                    if (choice == null)
+                    // TIAO commands use the TIAO data root; only the legacy document commands need
+                    // the old imports/exports/catalog folders, so they are created just for those.
+                    if (!TryRunTiaoCommand(args[0].ToLowerInvariant(), args))
                     {
-                        // stdin closed/redirected (debugger, CI): leave the menu instead of spinning.
-                        return;
-                    }
-                    switch (choice)
-                    {
-                        case "1":
-                            exitRequested = OpenExistingProjectFlow(connection);
-                            break;
-                        case "2":
-                            exitRequested = CreateNewProjectFlow(connection);
-                            break;
-                        case "3":
-                            GenerateProjectFromDocumentsFlow(connection);
-                            break;
-                        case "4":
-                            ImportDatabaseFlow();
-                            break;
-                        case "5":
-                            ExportDatabaseFlow();
-                            break;
-                        case "6":
-                            GenerateBlocksFromDocumentsFlow(connection);
-                            break;
-                        case "0":
-                            Console.WriteLine("Exiting...");
-                            exitRequested = true;
-                            break;
-                        default:
-                            Console.WriteLine("Invalid option. Select 1, 2, 3, 4, 5, 6 or 0: ");
-                            break;
+                        AppPaths.EnsureUserData();
+                        RunCliMode(args);
                     }
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException)
                 {
-                    Console.ForegroundColor = ConsoleColor.Red;
-                    Console.WriteLine($"\nERROR: {ex.Message}");
-                    if (ex.InnerException != null)
-                        Console.WriteLine($"  Inner: {ex.InnerException.Message}");
-                    Console.ResetColor();
-                    Console.WriteLine("\nPress any key to continue...");
-                    WaitForKey();
-                    Console.Clear();
+                    // Missing / unreadable files and folders: a clear message and exit code 1, not a crash.
+                    Console.WriteLine($"ERROR: {ex.Message}");
+                    Environment.ExitCode = 1;
                 }
+                return;
             }
 
-            if (connection.AttachedToExisting)
-                Console.WriteLine("\nAttached TIA Portal left open (same state as found).");
-            else
-                Console.WriteLine("\nClosing headless TIA Portal instance...");
-
-            Console.WriteLine("Done. Press any key to exit.");
-            WaitForKey();
-        }
-
-        /// <summary>
-        /// Blocks for a keypress only when a real console is attached. With redirected
-        /// stdin (VS Code, CI, pipes) Console.ReadKey throws, so fall back to ReadLine.
-        /// </summary>
-        private static void WaitForKey()
-        {
-            if (Console.IsInputRedirected)
-                Console.ReadLine();
-            else
-                Console.ReadKey(true);
+            // No arguments: TIAO Engineering (TIAO.exe) is the user interface; this exe is its engine / CLI.
+            PrintCliHelp();
         }
 
         private static void RunCliMode(string[] args)
@@ -241,6 +102,33 @@ namespace TiaOpennessApp
             if (command == "--remove-allowlist")
             {
                 RemoveAllowlist();
+                return;
+            }
+
+            if (command == "--paths")
+            {
+                PrintTiaoPaths(create: args.Skip(1).Any(a => a.Equals("--create", StringComparison.OrdinalIgnoreCase)));
+                return;
+            }
+
+            if (command == "--set-data-root" || command == "--set-approved-catalog")
+            {
+                if (args.Length < 2)
+                {
+                    Console.WriteLine($"Usage: TiaOpennessApp {command} <folder>|--default");
+                    Environment.ExitCode = 2;
+                    return;
+                }
+                bool reset = args[1].Equals("--default", StringComparison.OrdinalIgnoreCase);
+                string? folder = reset ? null : Path.GetFullPath(args[1]);
+                TiaoSettings settings = TiaoSettings.Load();
+                if (command == "--set-data-root")
+                    settings.DataRoot = folder;
+                else
+                    settings.ApprovedCatalogRoot = folder;
+                settings.Save();
+                Console.WriteLine($"Saved: {TiaoSettings.FilePath}");
+                PrintTiaoPaths(create: false);
                 return;
             }
 
@@ -447,6 +335,195 @@ namespace TiaOpennessApp
 
                 Console.WriteLine($"\nResult: {report.ErrorCount} error(s), {report.WarningCount} warning(s). " +
                                   $"{(report.HasErrors ? "NOT READY" : "OK")}");
+                return;
+            }
+
+            if (command == "--add-kit")
+            {
+                string? Opt(string prefix) => args.FirstOrDefault(a => a.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))?.Substring(prefix.Length);
+                string[] positional = args.Skip(1).Where(a => !a.StartsWith("--", StringComparison.Ordinal)).ToArray();
+                if (positional.Length < 5)
+                {
+                    Console.WriteLine("Usage: TiaOpennessApp --add-kit <project.db> <approvedCatalogRoot> <kitId> <deviceName> <ip> " +
+                                      "[--pn=<profinetName>] [--comment=...] [--group=...] [--plc=<PLC>] " +
+                                      "[--module=<option>:<moduleName>:<slot>]... [--public-key=<file>]");
+                    return;
+                }
+
+                var request = new KitCopyRequest
+                {
+                    KitId = positional[2],
+                    DeviceName = positional[3],
+                    IpAddress = positional[4],
+                    PnDeviceName = Opt("--pn="),
+                    Comment = Opt("--comment="),
+                    Group = Opt("--group="),
+                    PlcDevice = Opt("--plc="),
+                };
+                foreach (string spec in args.Where(a => a.StartsWith("--module=", StringComparison.OrdinalIgnoreCase)))
+                {
+                    string[] parts = spec.Substring("--module=".Length).Split(':');
+                    request.Modules.Add(new KitModuleChoice
+                    {
+                        Option = parts[0],
+                        ModuleName = parts.Length > 1 ? parts[1] : string.Empty,
+                        Slot = parts.Length > 2 && int.TryParse(parts[2], out int slot) ? slot : (int?)null,
+                    });
+                }
+
+                try
+                {
+                    string? keyPath = Opt("--public-key=");
+                    CatalogKey? trusted = keyPath == null ? null : CatalogKey.Load(keyPath).PublicOnly();
+                    ApprovedCatalog catalogForCopy = ApprovedCatalog.Load(positional[1], trusted);
+                    using (ProjectDatabase.Open(positional[0])) { } // current schema
+                    KitCopyResult copy = KitInstanceService.AddCopy(positional[0], catalogForCopy, request);
+                    foreach (string line in copy.Created)
+                        Console.WriteLine($"  + {line}");
+                    foreach (string error in copy.Errors)
+                        Console.WriteLine($"  ERROR: {error}");
+                    Console.WriteLine(copy.Success
+                        ? $"Device '{request.DeviceName}' added from kit '{request.KitId}' (catalog v{catalogForCopy.Version})."
+                        : "Nothing was added.");
+                    Environment.ExitCode = copy.Success ? 0 : 1;
+                }
+                catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is InvalidOperationException)
+                {
+                    Console.WriteLine($"ERROR: {ex.Message}");
+                    Environment.ExitCode = 1;
+                }
+                return;
+            }
+
+            if (command == "--assign-kits")
+            {
+                string? keyPath = args.FirstOrDefault(a => a.StartsWith("--public-key=", StringComparison.OrdinalIgnoreCase))?.Substring("--public-key=".Length);
+                string[] positional = args.Skip(1).Where(a => !a.StartsWith("--", StringComparison.Ordinal)).ToArray();
+                if (positional.Length < 2)
+                {
+                    Console.WriteLine("Usage: TiaOpennessApp --assign-kits <project.db> <approvedCatalogRoot> [--public-key=<file>]");
+                    return;
+                }
+
+                try
+                {
+                    CatalogKey? trusted = keyPath == null ? null : CatalogKey.Load(keyPath).PublicOnly();
+                    ApprovedCatalog catalogForKits = ApprovedCatalog.Load(positional[1], trusted);
+                    using (ProjectDatabase.Open(positional[0])) { } // upgrade to the current schema (kit_id)
+                    Console.WriteLine($"Approved catalog v{catalogForKits.Version}: {catalogForKits.Kits.Count} kit(s)");
+                    KitAssignmentResult assignment = KitMatcher.AssignKits(positional[0], catalogForKits.Kits);
+                    PrintKitAssignment(assignment);
+                    Environment.ExitCode = assignment.NotMatched.Count == 0 ? 0 : 1;
+                }
+                catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is InvalidOperationException)
+                {
+                    Console.WriteLine($"ERROR: {ex.Message}");
+                    Environment.ExitCode = 1;
+                }
+                return;
+            }
+
+            if (command == "--create-project")
+            {
+                string? keyPath = args.Skip(1).FirstOrDefault(a => a.StartsWith("--public-key=", StringComparison.OrdinalIgnoreCase))
+                    ?.Substring("--public-key=".Length);
+                string[] positional = args.Skip(1).Where(a => !a.StartsWith("--", StringComparison.Ordinal)).ToArray();
+                if (positional.Length < 2)
+                {
+                    Console.WriteLine("Usage: TiaOpennessApp --create-project <exportsDir> <projectFolder> [approvedCatalogRoot] [--public-key=<file>]");
+                    return;
+                }
+
+                ApprovedCatalog? approvedForProject = null;
+                if (positional.Length >= 3)
+                {
+                    try
+                    {
+                        CatalogKey? trusted = keyPath == null ? null : CatalogKey.Load(keyPath).PublicOnly();
+                        approvedForProject = ApprovedCatalog.Load(positional[2], trusted);
+                    }
+                    catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException)
+                    {
+                        Console.WriteLine($"ERROR: {ex.Message}");
+                        Environment.ExitCode = 1;
+                        return;
+                    }
+                }
+
+                ProjectFolderResult created = ProjectFolderService.CreateFromExport(positional[0], positional[1], approvedForProject);
+                Console.WriteLine($"Project folder: {created.ProjectFolder}");
+                if (created.Import != null)
+                    foreach (DbTableCount count in created.Import.TableCounts)
+                        Console.WriteLine($"  {count.TableName,-20} {count.Count,8}");
+                Console.WriteLine($"  source files copied  {created.CopiedFiles,8}");
+                foreach (string missing in created.MissingSourceFiles.Take(20))
+                    Console.WriteLine($"  MISSING {missing}");
+                if (created.KitAssignment != null)
+                    PrintKitAssignment(created.KitAssignment);
+                if (created.Approval != null)
+                {
+                    foreach (string error in created.Approval.Errors)
+                        Console.WriteLine($"  NOT APPROVED {error}");
+                    Console.WriteLine(created.Approval.IsApproved
+                        ? $"  Approved against catalog v{created.Approval.CatalogVersion} (version recorded in the project)."
+                        : $"  Not approved against catalog v{created.Approval.CatalogVersion}.");
+                }
+                foreach (string warning in created.Warnings)
+                    Console.WriteLine($"  WARN: {warning}");
+                foreach (string error in created.Errors)
+                    Console.WriteLine($"  ERROR: {error}");
+                Console.WriteLine(created.Success ? "Project folder created." : "Project folder NOT created.");
+                Environment.ExitCode = created.Success ? 0 : 1;
+                return;
+            }
+
+            if (command == "--check-project-db" || command == "--generate-project-db")
+            {
+                bool generate = command == "--generate-project-db";
+                string? publicKeyPath = args.Skip(1).FirstOrDefault(a => a.StartsWith("--public-key=", StringComparison.OrdinalIgnoreCase))
+                    ?.Substring("--public-key=".Length);
+                string[] positional = args.Skip(1).Where(a => !a.StartsWith("--", StringComparison.Ordinal)).ToArray();
+
+                if (positional.Length < (generate ? 4 : 2))
+                {
+                    Console.WriteLine(generate
+                        ? "Usage: TiaOpennessApp --generate-project-db <project.db> <approvedCatalogRoot> <targetDirectory> <projectName> [goldenAml]"
+                        : "Usage: TiaOpennessApp --check-project-db <project.db> <approvedCatalogRoot> [--public-key=<file>]");
+                    return;
+                }
+
+                // Generation always trusts only the key built into the application; another key would
+                // let anyone sign their own "approved" catalog. --public-key is for checks/tests only.
+                if (generate && publicKeyPath != null)
+                {
+                    Console.WriteLine("ERROR: --public-key is not accepted when generating; only the key built into the application is trusted.");
+                    Environment.ExitCode = 1;
+                    return;
+                }
+
+                PreparedProjectDb? prepared = PrepareProjectDb(positional[0], positional[1], publicKeyPath);
+                if (prepared == null)
+                {
+                    Environment.ExitCode = 1;
+                    return;
+                }
+
+                if (!generate)
+                {
+                    Console.WriteLine("\nResult: APPROVED and VALID - the project can be generated.");
+                    return;
+                }
+
+                using var dbGenConnection = new TiaConnection();
+                dbGenConnection.ConnectHeadless();
+                Console.WriteLine("Connected to TIA Portal (headless).");
+                // GSD devices: the project's own golden AML if given, else the approved catalog's GSD AML.
+                string? projectGolden = positional.Length >= 5 ? positional[4] : null;
+                if (projectGolden == null && prepared.GsdAml != null)
+                    Console.WriteLine($"GSD devices from the approved catalog: {prepared.GsdAml}");
+                GenerationRunResult? run = RunFullGenerationPipeline(dbGenConnection, prepared.Parse, prepared.Catalog,
+                    prepared.ProjectFolder, positional[2], positional[3], projectGolden ?? prepared.GsdAml);
+                Environment.ExitCode = run == null ? 1 : 0;
                 return;
             }
 
@@ -807,13 +884,261 @@ namespace TiaOpennessApp
                 return;
             }
 
+            if (command == "--catalog-source-init")
+            {
+                if (args.Length < 2)
+                {
+                    Console.WriteLine("Usage: TiaOpennessApp --catalog-source-init <catalogSource.db> [catalogCsv]");
+                    return;
+                }
+
+                using (var source = CatalogDatabase.Open(args[1], create: true))
+                {
+                    if (args.Length >= 3)
+                    {
+                        var (added, updated) = CatalogDatabase.UpsertTypes(source, CatalogService.Load(args[2]));
+                        Console.WriteLine($"Types from {args[2]}: {added} added, {updated} updated.");
+                    }
+                    Console.WriteLine($"Catalog source: {Path.GetFullPath(args[1])}");
+                    Console.WriteLine($"  types {CatalogDatabase.LoadTypes(source).Count}, kits {CatalogDatabase.LoadKits(source).Count}");
+                }
+                return;
+            }
+
+            if (command == "--kit-from-device")
+            {
+                string? kitName = args.FirstOrDefault(a => a.StartsWith("--name=", StringComparison.OrdinalIgnoreCase))?.Substring("--name=".Length);
+                bool noTags = args.Any(a => string.Equals(a, "--no-tags", StringComparison.OrdinalIgnoreCase));
+                bool modular = args.Any(a => string.Equals(a, "--modular", StringComparison.OrdinalIgnoreCase));
+                string[] positional = args.Skip(1).Where(a => !a.StartsWith("--", StringComparison.Ordinal)).ToArray();
+                if (positional.Length < 4)
+                {
+                    Console.WriteLine("Usage: TiaOpennessApp --kit-from-device <catalogSource.db> <exportsDir|project.db> <device[,device...]> <kitId> [--name=\"...\"] [--no-tags] [--modular]");
+                    return;
+                }
+
+                GenerationParseResult kitSource = positional[1].EndsWith(".db", StringComparison.OrdinalIgnoreCase)
+                    ? new DbGenerationReader(positional[1]).Read()
+                    : ReadCsvDocs(positional[1]);
+                PrintIssues(kitSource.Issues);
+                if (kitSource.HasErrors)
+                    return;
+
+                KitFromDeviceResult derived;
+                try
+                {
+                    derived = KitService.FromDevices(kitSource.Document,
+                        positional[2].Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(d => d.Trim()).ToList(),
+                        positional[3], kitName, includeTags: !noTags, modular: modular);
+                }
+                catch (ArgumentException ex)
+                {
+                    Console.WriteLine($"ERROR: {ex.Message}");
+                    Environment.ExitCode = 1;
+                    return;
+                }
+
+                PrintKit(derived.Kit);
+                foreach (string warning in derived.Warnings)
+                    Console.WriteLine($"  WARN: {warning}");
+
+                try
+                {
+                    using var source = CatalogDatabase.Open(positional[0]);
+                    CatalogDatabase.SaveKit(source, derived.Kit);
+                    Console.WriteLine($"Kit '{derived.Kit.Id}' saved in {Path.GetFullPath(positional[0])}.");
+                }
+                catch (Exception ex) when (ex is InvalidDataException || ex is IOException)
+                {
+                    Console.WriteLine($"ERROR: {ex.Message}");
+                    Environment.ExitCode = 1;
+                }
+                return;
+            }
+
+            if (command == "--kit-list")
+            {
+                string? keyPath = args.FirstOrDefault(a => a.StartsWith("--public-key=", StringComparison.OrdinalIgnoreCase))?.Substring("--public-key=".Length);
+                string[] positional = args.Skip(1).Where(a => !a.StartsWith("--", StringComparison.Ordinal)).ToArray();
+                if (positional.Length < 1)
+                {
+                    Console.WriteLine("Usage: TiaOpennessApp --kit-list <catalogSource.db|approvedCatalogRoot> [--public-key=<file>]");
+                    return;
+                }
+
+                List<KitDefinition> kits;
+                if (positional[0].EndsWith(".db", StringComparison.OrdinalIgnoreCase))
+                {
+                    using var source = CatalogDatabase.Open(positional[0]);
+                    kits = CatalogDatabase.LoadKits(source);
+                    Console.WriteLine($"Catalog source {Path.GetFullPath(positional[0])}: {CatalogDatabase.LoadTypes(source).Count} types, {kits.Count} kits");
+                }
+                else
+                {
+                    try
+                    {
+                        CatalogKey? trusted = keyPath == null ? null : CatalogKey.Load(keyPath).PublicOnly();
+                        ApprovedCatalog approvedList = ApprovedCatalog.Load(positional[0], trusted);
+                        kits = approvedList.Kits;
+                        Console.WriteLine($"Approved catalog v{approvedList.Version}: {approvedList.Types.Count} types, {kits.Count} kits");
+                    }
+                    catch (Exception ex) when (ex is IOException || ex is InvalidDataException)
+                    {
+                        Console.WriteLine($"ERROR: {ex.Message}");
+                        Environment.ExitCode = 1;
+                        return;
+                    }
+                }
+                foreach (KitDefinition kit in kits)
+                    PrintKit(kit);
+                return;
+            }
+
+            if (command == "--catalog-keygen")
+            {
+                if (args.Length < 2)
+                {
+                    Console.WriteLine("Usage: TiaOpennessApp --catalog-keygen <outDir>");
+                    return;
+                }
+
+                string outDir = Path.GetFullPath(args[1]);
+                string privatePath = Path.Combine(outDir, "catalog-private-key.json");
+                string publicPath = Path.Combine(outDir, "catalog-public-key.json");
+                if (File.Exists(privatePath) || File.Exists(publicPath))
+                {
+                    Console.WriteLine($"ERROR: key files already exist in {outDir}; not overwritten.");
+                    return;
+                }
+
+                Directory.CreateDirectory(outDir);
+                CatalogKey key = CatalogKey.Generate();
+                File.WriteAllText(privatePath, key.ToJson());
+                File.WriteAllText(publicPath, key.PublicOnly().ToJson());
+                Console.WriteLine($"Key id:      {key.KeyId}");
+                Console.WriteLine($"Private key: {privatePath}");
+                Console.WriteLine("             Keep it on administrator PCs only; never commit or share it.");
+                Console.WriteLine($"Public key:  {publicPath}");
+                Console.WriteLine("             Copy it to Core\\Security\\catalog-public-key.json and rebuild the apps.");
+                return;
+            }
+
+            if (command == "--catalog-publish")
+            {
+                if (args.Length < 5)
+                {
+                    Console.WriteLine("Usage: TiaOpennessApp --catalog-publish <catalogCsv> <shareRoot> <version> <privateKey> [extraFilesDir]");
+                    return;
+                }
+
+                List<CatalogEntry> types;
+                CatalogKey privateKey;
+                string packageDir;
+                try
+                {
+                    privateKey = CatalogKey.Load(args[4]);
+                    if (args[1].EndsWith(".db", StringComparison.OrdinalIgnoreCase))
+                    {
+                        // Catalog source database (types + kits) maintained by the administrator.
+                        using (var source = CatalogDatabase.Open(args[1]))
+                            types = CatalogDatabase.LoadTypes(source);
+                        packageDir = ApprovedCatalog.PublishFromSource(args[1], args[3], args[2], privateKey,
+                            publisher: Environment.UserName, extraFilesDir: args.Length >= 6 ? args[5] : null);
+                    }
+                    else
+                    {
+                        types = CatalogService.Load(args[1]);
+                        packageDir = ApprovedCatalog.Publish(types, args[3], args[2], privateKey,
+                            publisher: Environment.UserName, extraFilesDir: args.Length >= 6 ? args[5] : null);
+                    }
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException
+                                           || ex is ArgumentException || ex is InvalidOperationException
+                                           || ex is InvalidDataException)
+                {
+                    Console.WriteLine($"ERROR: {ex.Message}");
+                    Environment.ExitCode = 1;
+                    return;
+                }
+
+                CatalogVerification check = ApprovedCatalog.Verify(packageDir, privateKey.PublicOnly());
+                Console.WriteLine($"Published:   {packageDir}");
+                Console.WriteLine($"Types:       {types.Count}");
+                Console.WriteLine($"Files:       {check.Manifest?.Files.Count ?? 0}");
+                Console.WriteLine($"Key id:      {privateKey.KeyId}");
+                Console.WriteLine(check.IsValid ? "Verification: OK" : "Verification: FAILED - " + string.Join("; ", check.Errors));
+                return;
+            }
+
+            if (command == "--catalog-verify")
+            {
+                if (args.Length < 2)
+                {
+                    Console.WriteLine("Usage: TiaOpennessApp --catalog-verify <shareRoot|packageDir> [publicKey]");
+                    return;
+                }
+
+                CatalogKey? trusted = args.Length >= 3 ? CatalogKey.Load(args[2]).PublicOnly() : null;
+                string packageDir = ApprovedCatalog.ResolvePackageDir(args[1]);
+                CatalogVerification check = ApprovedCatalog.Verify(packageDir, trusted);
+                Console.WriteLine($"Package:     {check.PackageDir}");
+                if (check.Manifest != null)
+                    Console.WriteLine($"Version:     {check.Manifest.CatalogVersion}  (published {check.Manifest.PublishedUtc} by {check.Manifest.Publisher}, key {check.Manifest.KeyId})");
+                foreach (string error in check.Errors)
+                    Console.WriteLine($"  ERROR: {error}");
+                if (check.IsValid)
+                {
+                    ApprovedCatalog catalog = ApprovedCatalog.Load(packageDir, trusted);
+                    Console.WriteLine($"Types:       {catalog.Types.Count}");
+                }
+                Console.WriteLine(check.IsValid ? "Result: VALID" : "Result: NOT VALID");
+                Environment.ExitCode = check.IsValid ? 0 : 1;
+                return;
+            }
+
+            if (command == "--db-info")
+            {
+                // Opens a project database, upgrading its schema in place if it is older.
+                string dbPath = args.Length >= 2 ? args[1] : new DatabaseImportService().DefaultDbPath;
+                int before;
+                using (var readOnly = ProjectDatabase.OpenReadOnly(dbPath))
+                    before = ProjectDatabase.TableExists(readOnly, "devices") && ProjectDatabase.GetSchemaVersion(readOnly) == 0
+                        ? 1
+                        : ProjectDatabase.GetSchemaVersion(readOnly);
+
+                using var db = ProjectDatabase.Open(dbPath);
+                int after = ProjectDatabase.GetSchemaVersion(db);
+                Console.WriteLine($"Database file:  {Path.GetFullPath(dbPath)}");
+                Console.WriteLine(before == after
+                    ? $"Schema version: v{after}"
+                    : $"Schema version: v{after} (upgraded from v{before})");
+                foreach (string key in new[] { ProjectDatabase.InfoKeys.CreatedUtc, ProjectDatabase.InfoKeys.Source, ProjectDatabase.InfoKeys.CatalogVersion })
+                {
+                    string? value = ProjectDatabase.GetInfo(db, key);
+                    if (value != null)
+                        Console.WriteLine($"  {key,-20} {value}");
+                }
+                foreach (string table in ProjectDatabase.TableNames)
+                {
+                    using var countCommand = db.CreateCommand();
+                    countCommand.CommandText = $"SELECT COUNT(*) FROM {table};";
+                    Console.WriteLine($"  {table,-20} {countCommand.ExecuteScalar(),8}");
+                }
+                return;
+            }
+
             Console.WriteLine($"Unknown command: {args[0]}");
             Console.WriteLine("Supported: --gen-catalog-from-export | --generate-template | --csv-to-xlsx | " +
                               "--xlsx-to-csv | --verify-readers | --validate-docs | " +
                               "--generate-project | --diff-topology | --dump-type-id | " +
                               "--plug-diagnose | --export-docs | --dump-subnets | --dump-interfaces | --dump-tags | " +
                               "--export-blocks | --generate-blocks | --dump-blocks | --dump-hw-items | " +
-                              "--export-cax-project | --import-db | --db-to-csv");
+                              "--export-cax-project | --import-db | --db-to-csv | --db-info | " +
+                              "--catalog-keygen | --catalog-publish | --catalog-verify | --check-project-db | --generate-project-db | --create-project | " +
+                              "--catalog-source-init | --kit-from-device | --kit-list | --assign-kits | --add-kit | " +
+                              "--paths | --set-data-root | --set-approved-catalog | --migrate-layout | " +
+                              "--extract-hardware | --generate-hardware | --extract-catalog | --hardware-to-csv | --csv-to-hardware | " +
+                              "--extract-program | --generate-program | --program-info | --program-to-csv | --csv-to-program");
         }
 
         private static GenerationParseResult ReadCsvDocs(string docsDir, bool hardwareOptional = false)
@@ -886,259 +1211,6 @@ namespace TiaOpennessApp
             return map;
         }
 
-        private static void ImportDatabaseFlow()
-        {
-            Console.WriteLine("\n═══ IMPORT CSVS TO SQLITE DATABASE ═══");
-
-            var service = new DatabaseImportService();
-            string dbPath = service.DefaultDbPath;
-            string importsDir = service.DefaultImportsDir;
-
-            Console.WriteLine($"Imports directory: {importsDir}");
-            Console.WriteLine($"Database file:     {dbPath}");
-
-            if (File.Exists(dbPath))
-            {
-                Console.Write("\nThe database already exists and will be overwritten. Continue? [y/N]: ");
-                string? answer = Console.ReadLine()?.Trim();
-                if (answer == null || !answer.Equals("y", StringComparison.OrdinalIgnoreCase))
-                {
-                    Console.WriteLine("Cancelled.");
-                    return;
-                }
-            }
-
-            DbImportResult result = service.ImportFromImports(dbPath, importsDir);
-
-            if (result.Success)
-            {
-                Console.ForegroundColor = ConsoleColor.Green;
-                Console.WriteLine($"\nImport completed in {result.Elapsed.TotalSeconds:0.00}s.");
-                Console.ResetColor();
-            }
-            else
-            {
-                Console.ForegroundColor = ConsoleColor.Red;
-                Console.WriteLine($"\nImport finished with {result.Errors.Count} error(s) in {result.Elapsed.TotalSeconds:0.00}s.");
-                Console.ResetColor();
-            }
-
-            if (result.TableCounts.Count > 0)
-            {
-                Console.WriteLine("\nRows per table:");
-                foreach (DbTableCount count in result.TableCounts)
-                    Console.WriteLine($"  {count.TableName,-20} {count.Count,8}");
-            }
-
-            if (result.Warnings.Count > 0)
-            {
-                Console.ForegroundColor = ConsoleColor.Yellow;
-                Console.WriteLine($"\nSkipped rows ({result.Warnings.Count}):");
-                Console.ResetColor();
-                foreach (string warning in result.Warnings)
-                    Console.WriteLine($"  WARN: {warning}");
-            }
-
-            foreach (string error in result.Errors)
-                Console.WriteLine($"  ERROR: {error}");
-        }
-
-        private static void ExportDatabaseFlow()
-        {
-            Console.WriteLine("\n═══ EXPORT SQLITE DATABASE TO CSVS ═══");
-
-            var service = new DatabaseExportService();
-            string dbPath = service.DefaultDbPath;
-            string? outputDir = AppConfig["Export:DocsPath"];
-            if (string.IsNullOrWhiteSpace(outputDir))
-                outputDir = service.DefaultOutputDir;
-            string? catalogPath = AppConfig["Export:CatalogPath"];
-            if (string.IsNullOrWhiteSpace(catalogPath))
-                catalogPath = service.DefaultCatalogPath;
-
-            Console.WriteLine($"Database file:  {dbPath}");
-            Console.WriteLine($"CSV output dir: {outputDir}");
-            Console.WriteLine($"Catalog file:   {catalogPath}");
-
-            if (!File.Exists(dbPath))
-            {
-                Console.WriteLine($"\nDatabase not found: {dbPath}");
-                Console.WriteLine("Run option 4 (or --import-db) first.");
-                return;
-            }
-
-            DbExportResult result = service.ExportToCsv(dbPath, outputDir, catalogPath);
-
-            if (result.Success)
-            {
-                Console.ForegroundColor = ConsoleColor.Green;
-                Console.WriteLine($"\nExport completed in {result.Elapsed.TotalSeconds:0.00}s.");
-                Console.ResetColor();
-            }
-            else
-            {
-                Console.ForegroundColor = ConsoleColor.Red;
-                Console.WriteLine($"\nExport finished with {result.Errors.Count} error(s) in {result.Elapsed.TotalSeconds:0.00}s.");
-                Console.ResetColor();
-            }
-
-            if (result.FileCounts.Count > 0)
-            {
-                Console.WriteLine("\nRows per file:");
-                foreach (DbFileCount count in result.FileCounts)
-                    Console.WriteLine($"  {Path.GetFileName(count.FileName),-22} {count.Count,8}");
-            }
-
-            foreach (string error in result.Errors)
-                Console.WriteLine($"  ERROR: {error}");
-        }
-
-        private static void GenerateBlocksFromDocumentsFlow(TiaConnection connection)
-        {
-            Console.WriteLine("\n═══ GENERATE BLOCKS INTO TEMPLATE CLONE ═══");
-
-            // Per defecte, el directori d'import si existeix; si no, el d'export
-            // (on deixa els docs l'opció "Export Project to CSV files").
-            string defaultDocs = ResolveDocsDirectory();
-            string? exportDocs = AppConfig["Export:DocsPath"];
-            if (!Directory.Exists(defaultDocs) && !string.IsNullOrWhiteSpace(exportDocs) && Directory.Exists(exportDocs))
-                defaultDocs = exportDocs!;
-
-            string docsDir = ReadRequiredValue("Docs directory (Blocks.csv + blocks/types/tags)", Path.GetFullPath(defaultDocs));
-            if (!File.Exists(Path.Combine(docsDir, "Blocks.csv")))
-            {
-                Console.WriteLine($"Abortat: no hi ha Blocks.csv a: {docsDir}");
-                return;
-            }
-
-            string configuredTemplate = AppConfig["Import:TemplateProjectPath"] ?? string.Empty;
-            string templateInput = ReadRequiredValue(
-                "Template project (.ap21 path, project folder or project name)",
-                configuredTemplate);
-            string? templatePath = ResolveProjectFile(templateInput);
-            if (templatePath == null)
-            {
-                Console.WriteLine($"Abortat: no s'ha trobat cap projecte plantilla per a '{templateInput}'.");
-                Console.WriteLine("  Indica el camí complet del .ap21, la carpeta del projecte o el nom d'un " +
-                                  $"projecte dins de '{AppConfig["TiaPortal:ProjectPath"]}'.");
-                return;
-            }
-
-            Console.WriteLine($"Plantilla: {templatePath}");
-            if (!string.Equals(templatePath, configuredTemplate, StringComparison.OrdinalIgnoreCase))
-                PersistAppSettings(("Import:TemplateProjectPath", templatePath));
-
-            string targetDirectory = ReadAndRememberValue(
-                "Destination directory",
-                "TiaPortal:NewProjectPath");
-            string projectName = ReadAndRememberValue(
-                "Project name",
-                "TiaPortal:NewProjectName");
-
-            Console.Write("Override existing blocks in the same group? (y/s = yes, N): ");
-            string? answer = Console.ReadLine()?.Trim().ToLowerInvariant();
-            bool overrideExisting = answer is "y" or "yes" or "s" or "si" or "sí";
-
-            RunBlocksGeneration(
-                connection,
-                templatePath,
-                docsDir,
-                targetDirectory,
-                projectName,
-                overrideExisting,
-                compile: true);
-        }
-
-        private static void GenerateProjectFromDocumentsFlow(TiaConnection connection)
-        {
-            Console.WriteLine("\n═══ GENERATE PROJECT FROM DOCUMENTS ═══");
-
-            string docsDir = ResolveDocsDirectory();
-            string catalogPath = ResolveCatalogPath();
-
-            string targetDirectory = ReadAndRememberValue("Destination directory", "TiaPortal:NewProjectPath");
-            string projectName = ReadAndRememberValue("Project name", "TiaPortal:NewProjectName");
-
-            string? goldenAml = ResolveGoldenAmlForMenu(connection, projectName);
-
-            RunFullGenerationPipeline(connection, docsDir, catalogPath, targetDirectory, projectName, goldenAml);
-        }
-
-        /// <summary>
-        /// Resolves the golden AML used to import GSD devices in the interactive menu:
-        /// exports it automatically from the currently open project when possible, otherwise
-        /// prompts the user for an existing AML file (optional, remembered in appsettings).
-        /// </summary>
-        private static string? ResolveGoldenAmlForMenu(TiaConnection connection, string projectName)
-        {
-            if (connection.HasOpenProject)
-            {
-                // Never export the golden from the destination sandbox: it only contains the
-                // devices created so far, so the GSD devices would be missing.
-                if (string.Equals(connection.Project.Name, projectName, StringComparison.OrdinalIgnoreCase))
-                {
-                    string? configuredGolden = AppConfig["Import:GoldenAmlPath"];
-                    if (!string.IsNullOrWhiteSpace(configuredGolden) && File.Exists(configuredGolden))
-                    {
-                        Console.WriteLine($"\nProjecte obert = destí '{projectName}'; s'usarà el golden AML configurat: {configuredGolden}");
-                        connection.CloseProject();
-                        return Path.GetFullPath(configuredGolden!);
-                    }
-
-                    Console.WriteLine($"\n(avís) el projecte obert és el destí '{projectName}' i no pot generar el golden dels GSD.");
-                    connection.CloseProject();
-                    return ResolveConfiguredGoldenAml();
-                }
-
-                string goldenAml = Path.Combine(Path.GetTempPath(), $"golden_menu_{projectName}_{DateTime.Now:HHmmss}.aml");
-                string goldenLog = goldenAml + ".log";
-                string? result = null;
-                try
-                {
-                    Console.WriteLine("\nProjecte obert detectat: exportant golden AML per importar els dispositius GSD...");
-                    bool goldenExportOk = CaxTransferService.ExportProject(connection.Project, new FileInfo(goldenAml), new FileInfo(goldenLog));
-                    FileInfo goldenFile = new FileInfo(goldenAml);
-                    if (goldenFile.Exists && goldenFile.Length > 0)
-                    {
-                        Console.WriteLine($"Golden AML: generat ({goldenFile.Length} bytes, success={goldenExportOk}) -> {goldenAml}");
-                        PersistAppSettings(("Import:GoldenAmlPath", goldenAml));
-                        result = goldenAml;
-                    }
-                    else
-                    {
-                        Console.WriteLine($"(avís) golden AML no generat (success={goldenExportOk}); sense golden no s'importaran els dispositius GSD.");
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine($"(avís) no s'ha pogut exportar el golden AML: {ex.Message}");
-                }
-
-                // TIA només permet un projecte obert: es tanca abans que el pipeline n'obri el sandbox.
-                connection.CloseProject();
-                return result;
-            }
-
-            return ResolveConfiguredGoldenAml();
-        }
-
-        private static string? ResolveConfiguredGoldenAml()
-        {
-            string configuredGolden = AppConfig["Import:GoldenAmlPath"] ?? string.Empty;
-            string goldenInput = ReadOptionalValue("Golden AML path (buit = sense importar GSD)", configuredGolden);
-            if (!string.Equals(goldenInput, configuredGolden, StringComparison.Ordinal))
-                PersistAppSettings(("Import:GoldenAmlPath", goldenInput));
-
-            if (string.IsNullOrWhiteSpace(goldenInput))
-                return null;
-            if (!File.Exists(goldenInput))
-            {
-                Console.WriteLine($"(avís) el golden AML no existeix: {goldenInput}");
-                return null;
-            }
-            return Path.GetFullPath(goldenInput);
-        }
-
         private static void RunExportCaxProject(TiaConnection connection, string projectPath, string outAml, string? logFile)
         {
             Console.WriteLine("═══ EXPORT CAx PROJECT ═══");
@@ -1186,8 +1258,6 @@ namespace TiaOpennessApp
             string? projectName = null,
             string? goldenAmlPath = null)
         {
-            var result = new GenerationRunResult();
-
             GenerationParseResult parseResult = ReadCsvDocs(docsDir);
             PrintIssues(parseResult.Issues);
             if (parseResult.HasErrors)
@@ -1196,7 +1266,218 @@ namespace TiaOpennessApp
                 return null;
             }
 
-            var catalog = CatalogService.Load(catalogPath);
+            return RunFullGenerationPipeline(connection, parseResult, CatalogService.Load(catalogPath), docsDir,
+                targetDirectory, projectName, goldenAmlPath);
+        }
+
+        /// <summary>
+        /// Returns the AML to import: the golden itself, or a patched copy (next to it) where every GSD
+        /// device of the documents that the golden lacks is a copy of a golden device of the same type.
+        /// </summary>
+        private static string AddMissingGsdDevicesToGolden(string goldenAml, GenerationDocument doc,
+            List<string> gsdDeviceNames, List<CatalogEntry> gsdCatalogEntries)
+        {
+            List<string> goldenNames;
+            try
+            {
+                goldenNames = GoldenAmlCloner.ListDeviceNames(goldenAml);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"  (avís) no s'ha pogut llegir el golden AML per afegir dispositius GSD nous: {ex.Message}");
+                return goldenAml;
+            }
+
+            var inGolden = new HashSet<string>(goldenNames, StringComparer.OrdinalIgnoreCase);
+            var requests = new List<AmlCloneRequest>();
+            foreach (string name in gsdDeviceNames.Where(n => !inGolden.Contains(n)))
+            {
+                DeviceSpec? spec = doc.Devices.FirstOrDefault(d => string.Equals(d.DeviceName, name, StringComparison.OrdinalIgnoreCase));
+                if (spec == null)
+                    continue;
+
+                // Template: the catalog GSD library's copy of this device (GSDLIB_<name>, same modules),
+                // else another device of the documents with the same type that the golden has.
+                string? template = inGolden.Contains(GsdAmlLibrary.NamePrefix + name)
+                    ? GsdAmlLibrary.NamePrefix + name
+                    : doc.Devices
+                        .Where(d => string.Equals(d.TypeKey, spec.TypeKey, StringComparison.OrdinalIgnoreCase) && inGolden.Contains(d.DeviceName))
+                        .Select(d => d.DeviceName)
+                        .FirstOrDefault();
+                var moduleNames = doc.Modules.Where(m => string.Equals(m.Device, name, StringComparison.OrdinalIgnoreCase)).Select(m => m.ModuleName)
+                    .Concat(doc.ModuleAddresses.Where(a => string.Equals(a.Device, name, StringComparison.OrdinalIgnoreCase))
+                        .SelectMany(a => new[] { a.ModuleName, a.SubModuleName }))
+                    .Where(n => !string.IsNullOrWhiteSpace(n))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                string? identifier = gsdCatalogEntries
+                    .FirstOrDefault(e => string.Equals(e.TypeKey, spec.TypeKey, StringComparison.OrdinalIgnoreCase))?.Identifier;
+                string? ip = doc.Interfaces
+                    .FirstOrDefault(i => string.Equals(i.Device, name, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(i.IpAddress))
+                    ?.IpAddress;
+
+                requests.Add(new AmlCloneRequest { NewName = name, TemplateName = template, TypeIdentifier = identifier, IpAddress = ip, ModuleNames = moduleNames });
+            }
+
+            if (requests.Count == 0)
+                return goldenAml;
+
+            // In the temp folder: the golden may be the approved catalog's (read-only, signed).
+            string patched = Path.Combine(Path.GetTempPath(),
+                $"{Path.GetFileNameWithoutExtension(goldenAml)}_new_gsd_{Guid.NewGuid():N}.aml");
+            AmlCloneReport cloneReport = GoldenAmlCloner.AddClones(goldenAml, patched, requests);
+            foreach (string cloned in cloneReport.Cloned)
+                Console.WriteLine($"  GSD nou al golden: {cloned}");
+            foreach (string error in cloneReport.Errors)
+                Console.WriteLine($"  (avís) GSD no afegit al golden: {error}");
+            return cloneReport.Cloned.Count > 0 ? patched : goldenAml;
+        }
+
+        private static void PrintKitAssignment(KitAssignmentResult assignment)
+        {
+            Console.WriteLine($"  Kits: {assignment.Assigned.Count} device(s) linked now, " +
+                              $"{assignment.AlreadyLinked.Count} already linked, {assignment.NotMatched.Count} without kit.");
+            foreach (var pair in assignment.Assigned.OrderBy(p => p.Key))
+                Console.WriteLine($"    {pair.Key,-14} → {pair.Value}");
+            foreach (var pair in assignment.NotMatched.OrderBy(p => p.Key))
+                Console.WriteLine($"    {pair.Key,-14} NO KIT: {pair.Value}");
+        }
+
+        private static void PrintKit(KitDefinition kit)
+        {
+            Console.WriteLine($"\nKit {kit.Id} - {kit.Name}");
+            Console.WriteLine($"  device type {kit.DeviceTypeKey}  firmware {kit.Firmware}  comment '{kit.DeviceComment}'");
+            foreach (KitModule m in kit.Modules)
+                Console.WriteLine($"  module    {m.ModuleName,-28} slot {(m.Slot?.ToString() ?? "-"),-3} {m.TypeKey}");
+            foreach (KitInterface i in kit.Interfaces)
+                Console.WriteLine($"  interface {i.InterfaceItem,-28} subnet {i.Subnet}  IO system '{i.MasterIoSystem}'");
+            foreach (KitAddress a in kit.Addresses)
+                Console.WriteLine($"  address   {a.ModuleName}/{a.SubModuleName} {a.IoType} {a.LengthBits} bits ({(a.LengthBits + 7) / 8} bytes), start = next free");
+            foreach (KitTag t in kit.Tags.Take(10))
+                Console.WriteLine($"  tag       {t.TagTable}/{t.Name} {t.DataType} {t.IoType}+{t.BitOffset / 8}.{t.BitOffset % 8} in {t.ModuleName}");
+            if (kit.Tags.Count > 10)
+                Console.WriteLine($"  ... {kit.Tags.Count - 10} more tag template(s)");
+            foreach (KitModuleOption o in kit.AllowedModules)
+                Console.WriteLine($"  allowed   {o.Name,-28} {(o.TypeKey.Length > 0 ? "type " + o.TypeKey : "GSD")}  " +
+                                  string.Join(", ", o.Addresses.Select(a => $"{a.IoType}{a.LengthBits}")) +
+                                  (o.MaxCount != null ? $"  max {o.MaxCount}" : string.Empty));
+        }
+
+        private sealed class PreparedProjectDb
+        {
+            public GenerationParseResult Parse { get; set; } = new GenerationParseResult();
+            public List<CatalogEntry> Catalog { get; set; } = new List<CatalogEntry>();
+            public string ProjectFolder { get; set; } = string.Empty;
+            /// <summary>GSD devices AML of the approved catalog (null when it has none).</summary>
+            public string? GsdAml { get; set; }
+        }
+
+        /// <summary>
+        /// Reads project.db, verifies the approved catalog (signature + files), checks the project
+        /// against it and runs the normal validation with the APPROVED types.
+        /// Returns null (after printing the reasons) when the project must not be generated.
+        /// </summary>
+        private static PreparedProjectDb? PrepareProjectDb(string dbPath, string approvedRoot, string? publicKeyPath)
+        {
+            string fullDb = Path.GetFullPath(dbPath);
+            Console.WriteLine($"Project database: {fullDb}");
+            if (!File.Exists(fullDb))
+            {
+                Console.WriteLine("ERROR: project database not found.");
+                return null;
+            }
+
+            var reader = new DbGenerationReader(fullDb);
+            GenerationParseResult parse = reader.Read();
+            PrintIssues(parse.Issues);
+            if (parse.HasErrors)
+            {
+                Console.WriteLine("Aborted: the project database cannot be read.");
+                return null;
+            }
+            GenerationDocument doc = parse.Document;
+            Console.WriteLine($"  {doc.Devices.Count} devices, {doc.Modules.Count} modules, {doc.Subnets.Count} subnets, " +
+                              $"{doc.Interfaces.Count} interfaces, {doc.ModuleAddresses.Count} addresses, " +
+                              $"{doc.IoTags.Count} I/O tags, {doc.Blocks.Count} blocks");
+
+            reader.Info.TryGetValue(ProjectDatabase.InfoKeys.CatalogVersion, out string? projectCatalogVersion);
+
+            Console.WriteLine("\n═══ APPROVED CATALOG ═══");
+            ApprovedCatalog approved;
+            try
+            {
+                CatalogKey? trusted = publicKeyPath == null ? null : CatalogKey.Load(publicKeyPath).PublicOnly();
+                if (trusted != null)
+                    Console.WriteLine($"  (test) trusted key from {publicKeyPath}, id {trusted.KeyId}");
+                approved = ApprovedCatalog.Load(approvedRoot, trusted,
+                    string.IsNullOrWhiteSpace(projectCatalogVersion) ? null : projectCatalogVersion);
+            }
+            catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException)
+            {
+                Console.WriteLine($"ERROR: {ex.Message}");
+                Console.WriteLine("Aborted: no valid approved catalog.");
+                return null;
+            }
+            Console.WriteLine($"  v{approved.Version} ({approved.Types.Count} types) - {approved.PackageDir}");
+
+            Console.WriteLine("\n═══ APPROVAL CHECK ═══");
+            ApprovalReport approval = ApprovalService.Check(doc, reader.ProjectCatalog, approved, projectCatalogVersion);
+            foreach (string warning in approval.Warnings)
+                Console.WriteLine($"  WARN  {warning}");
+            foreach (string error in approval.Errors)
+                Console.WriteLine($"  ERROR {error}");
+            Console.WriteLine($"Result: {approval.Errors.Count} error(s), {approval.Warnings.Count} warning(s).");
+            if (!approval.IsApproved)
+            {
+                Console.WriteLine("Aborted: the project uses elements that are not approved.");
+                return null;
+            }
+
+            foreach (string renamed in KitInstanceService.UseDeviceNamesForHeadModules(doc))
+                Console.WriteLine($"  Head module {renamed}");
+
+            string projectFolder = Path.GetDirectoryName(fullDb)!;
+            List<CatalogEntry> catalog = ApprovalService.GenerationCatalog(approved);
+            ValidationReport validation = new ValidationService(catalog, projectFolder).Validate(doc);
+
+            Console.WriteLine("\n═══ VALIDATION ═══");
+            foreach (var issue in validation.Issues)
+            {
+                string level = issue.Level == ParseIssueLevel.Error ? "ERROR" : "WARN ";
+                string item = issue.Item.Length > 0 ? issue.Section + " · " + issue.Item : issue.Section;
+                Console.WriteLine($"  {level} {item}: {issue.Message}");
+            }
+            Console.WriteLine($"Result: {validation.ErrorCount} error(s), {validation.WarningCount} warning(s).");
+            if (validation.HasErrors)
+            {
+                Console.WriteLine("Aborted: validation errors.");
+                return null;
+            }
+
+            return new PreparedProjectDb
+            {
+                Parse = parse,
+                Catalog = catalog,
+                ProjectFolder = projectFolder,
+                GsdAml = GsdAmlLibrary.PackagePath(approved.PackageDir),
+            };
+        }
+
+        /// <summary>
+        /// Generation from an already-read document (CSV, Excel or project.db). <paramref name="docsDir"/>
+        /// is the folder that relative files (block XML) are resolved against.
+        /// </summary>
+        private static GenerationRunResult? RunFullGenerationPipeline(
+            TiaConnection connection,
+            GenerationParseResult parseResult,
+            List<CatalogEntry> catalog,
+            string docsDir,
+            string? targetDirectory,
+            string? projectName,
+            string? goldenAmlPath)
+        {
+            var result = new GenerationRunResult();
+
             var validator = new ValidationService(catalog, docsDir);
             ValidationReport validation = validator.Validate(parseResult.Document);
 
@@ -1245,9 +1526,19 @@ namespace TiaOpennessApp
                     .Select(d => d.DeviceName)
                     .ToList();
 
+                List<string> missingGsd = keepNames
+                    .Where(n => DevicesAndNetworksService.FindDeviceByName(project, n) == null)
+                    .ToList();
+
                 if (keepNames.Count == 0)
                 {
                     Console.WriteLine("(avís) el catàleg té entrades GSD però cap DeviceSpec les utilitza.");
+                }
+                else if (missingGsd.Count == 0)
+                {
+                    // Re-run on a project that already has every GSD device: importing the golden again
+                    // would only produce "already exists" errors.
+                    Console.WriteLine($"\n═══ CAX GOLDEN IMPORT ═══\n  Omès: els {keepNames.Count} dispositiu(s) GSD ja són al projecte.");
                 }
                 else if (string.IsNullOrWhiteSpace(goldenAmlPath) || !File.Exists(goldenAmlPath))
                 {
@@ -1259,6 +1550,11 @@ namespace TiaOpennessApp
                     Console.WriteLine("\n═══ CAX GOLDEN IMPORT ═══");
                     var gsdImport = new GsdCaxImportService(project);
                     string resolvedGoldenAml = Path.GetFullPath(goldenAmlPath!);
+
+                    // GSD devices that are new or renamed in the documents are not in the golden:
+                    // copy a device of the same type inside the AML so they can be imported too.
+                    resolvedGoldenAml = AddMissingGsdDevicesToGolden(resolvedGoldenAml, parseResult.Document,
+                        keepNames, gsdCatalogEntries);
                     GsdCaxImportReport goldenReport = gsdImport.ImportGoldenAndKeep(resolvedGoldenAml, keepNames);
                     string status = goldenReport.ImportOk ? "OK" : "AMB ERRORS";
                     Console.WriteLine($"  Import {status}: {goldenReport.ImportedDeviceCount} dispositiu(s) al projecte, " +
@@ -1332,6 +1628,15 @@ namespace TiaOpennessApp
                 .Generate(parseResult.Document.ModuleAddresses);
             PrintHwAddressReports(hwAddressReports);
 
+            if (parseResult.Document.PlcTypes.Count > 0)
+            {
+                Console.WriteLine("\n═══ PLC DATA TYPES (I/O tags) ═══");
+                var typeReport = new PlcTypesGenerationService(project).Generate(parseResult.Document);
+                Console.WriteLine($"Summary: {typeReport.Imported} imported, {typeReport.Existing} already existed, {typeReport.Errors.Count} errors.");
+                foreach (string error in typeReport.Errors)
+                    Console.WriteLine($"  ERROR: {error}");
+            }
+
             Console.WriteLine("\n═══ I/O TAG GENERATION ═══");
             var tagReports = new TagsGenerationService(project)
                 .Generate(parseResult.Document.IoTags);
@@ -1361,6 +1666,37 @@ namespace TiaOpennessApp
         // why the legacy scripts no longer satisfy the V21 firewall.
         private const string AllowListRoot =
             @"SOFTWARE\Siemens\Automation\Openness\AllowList";
+
+        /// <summary>Shows the TIAO data layout (ROADMAP R) and, with create, makes the folders.</summary>
+        private static void PrintTiaoPaths(bool create)
+        {
+            TiaoSettings settings = TiaoSettings.Load();
+            string root = TiaoPaths.ResolveRoot(settings);
+            if (create)
+                TiaoPaths.EnsureFolders();
+
+            string State(string path) => Directory.Exists(path) ? "" : "  (missing)";
+            Console.WriteLine($"Settings file:    {TiaoSettings.FilePath}{(File.Exists(TiaoSettings.FilePath) ? "" : "  (not created yet)")}");
+            Console.WriteLine($"Data root:        {root}  [{TiaoPaths.RootSource(settings)}]{State(root)}");
+            Console.WriteLine($"  Catalog         {TiaoPaths.CatalogDir}{State(TiaoPaths.CatalogDir)}");
+            Console.WriteLine($"Approved catalog: {(string.IsNullOrWhiteSpace(settings.ApprovedCatalogRoot) ? "(not set)" : settings.ApprovedCatalogRoot)}");
+            Console.WriteLine();
+            Console.WriteLine("Per project, e.g. <P> = AE82:");
+            Console.WriteLine($"  {TiaoPaths.HardwareDb("AE82")}  (+ AE82.aml golden)");
+            Console.WriteLine($"  {TiaoPaths.ProgramBlocksDb("AE82")}  (+ blocks\\ types\\ tags\\)");
+            Console.WriteLine($"  {TiaoPaths.CsvProjectDir("AE82")}\\*.csv");
+            Console.WriteLine();
+            List<string> projects = TiaoPaths.ListProjects();
+            Console.WriteLine(projects.Count == 0 ? "Projects: none" : $"Projects ({projects.Count}):");
+            foreach (string project in projects)
+            {
+                string Has(string folder) => Directory.Exists(Path.Combine(TiaoPaths.ProjectDir(project), folder)) ? folder : new string('-', folder.Length);
+                Console.WriteLine($"  {project,-30} {string.Join("  ", TiaoPaths.ProjectFolderNames.Select(Has))}");
+            }
+            List<string> legacy = TiaoLayoutMigration.FindLegacyFolders(root);
+            if (legacy.Count > 0)
+                Console.WriteLine($"\nOld layout found ({string.Join(", ", legacy)}): run --migrate-layout to move it into project folders.");
+        }
 
         private static void CheckAllowlist()
         {
@@ -1604,13 +1940,33 @@ namespace TiaOpennessApp
                 return;
             }
 
+            RunBlocksGeneration(connection, templatePath, parseResult, docsDir, targetDirectory, projectName,
+                overrideExisting, compile, CatalogService.Load(ResolveCatalogPath()));
+        }
+
+        /// <summary>
+        /// Clones <paramref name="templatePath"/> into &lt;targetDirectory&gt;\&lt;projectName&gt; and imports
+        /// the blocks of an already-read document (Blocks.csv or ProgramBlocks.db). XML paths are
+        /// relative to <paramref name="docsDir"/>. True when every block was imported, the
+        /// program compiled without errors and the clone was saved.
+        /// </summary>
+        private static bool RunBlocksGeneration(
+            TiaConnection connection,
+            string templatePath,
+            GenerationParseResult parseResult,
+            string docsDir,
+            string targetDirectory,
+            string projectName,
+            bool overrideExisting,
+            bool compile,
+            List<CatalogEntry> catalog)
+        {
             if (parseResult.Document.Blocks.Count == 0)
             {
-                Console.WriteLine("Abortat: Blocks.csv no conté cap bloc.");
-                return;
+                Console.WriteLine("Abortat: no hi ha cap bloc per importar.");
+                return false;
             }
 
-            var catalog = CatalogService.Load(ResolveCatalogPath());
             var validator = new ValidationService(catalog, docsDir);
             ValidationReport validation = validator.Validate(parseResult.Document);
 
@@ -1624,7 +1980,7 @@ namespace TiaOpennessApp
             if (validation.HasErrors)
             {
                 Console.WriteLine("Abortat: hi ha errors de validació.");
-                return;
+                return false;
             }
 
             string fullTargetParent = Path.GetFullPath(targetDirectory);
@@ -1633,7 +1989,7 @@ namespace TiaOpennessApp
                 && Directory.EnumerateFileSystemEntries(targetProjectDirectory).Any())
             {
                 Console.WriteLine($"Abortat: la carpeta destí ja conté fitxers: {targetProjectDirectory}");
-                return;
+                return false;
             }
 
             Directory.CreateDirectory(fullTargetParent);
@@ -1648,13 +2004,13 @@ namespace TiaOpennessApp
             catch (Exception ex)
             {
                 Console.WriteLine($"FAIL: no s'ha pogut obrir el projecte template: {ex.Message}");
-                return;
+                return false;
             }
 
             if (!connection.OpenedProject)
             {
                 Console.WriteLine("FAIL: el projecte template ja estava obert a TIA Portal; tanqueu-lo abans de generar-ne una còpia.");
-                return;
+                return false;
             }
 
             try
@@ -1673,7 +2029,7 @@ namespace TiaOpennessApp
             catch (Exception ex)
             {
                 Console.WriteLine($"FAIL: no s'ha pogut clonar el template: {ex.Message}");
-                return;
+                return false;
             }
 
             BlocksGenerationReport report;
@@ -1690,7 +2046,7 @@ namespace TiaOpennessApp
             catch (Exception ex)
             {
                 Console.WriteLine($"FAIL: error inesperat important blocs: {ex.Message}");
-                return;
+                return false;
             }
 
             PrintBlocksGenerationReport(report);
@@ -1706,10 +2062,12 @@ namespace TiaOpennessApp
                     : $"AMB INCIDÈNCIES ({report.FailedCount} fallits, " +
                       $"{report.CompileResult?.ErrorCount ?? 0} errors de compilació)";
                 Console.WriteLine($"Projecte desat {status}: {connection.Project.Path.FullName}");
+                return report.FailedCount == 0 && compileOk;
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"FAIL: no s'ha pogut desar el projecte: {ex.Message}");
+                return false;
             }
         }
 
@@ -1777,20 +2135,6 @@ namespace TiaOpennessApp
                 }
             }
             return printed;
-        }
-
-        private static string SanitizePathSegment(string value)
-        {
-            if (string.IsNullOrWhiteSpace(value))
-                return "unnamed";
-
-            char[] invalid = Path.GetInvalidFileNameChars();
-            var builder = new StringBuilder(value.Length);
-            foreach (char c in value)
-                builder.Append(invalid.Contains(c) || c == '/' || c == '\\' ? '_' : c);
-
-            string result = builder.ToString().Trim().TrimEnd('.');
-            return string.IsNullOrEmpty(result) ? "unnamed" : result;
         }
 
         private static void DumpHwItems(Siemens.Engineering.Project project, string? filter)
@@ -1921,14 +2265,6 @@ namespace TiaOpennessApp
                                   : "NOT PASSED."));
         }
 
-        private static string ResolveDocsDirectory()
-        {
-            string? configured = AppConfig["Import:DocsPath"];
-            if (!string.IsNullOrWhiteSpace(configured) && Directory.Exists(configured))
-                return configured!;
-            return AppPaths.ImportsDir;
-        }
-
         private static string ResolveCatalogPath()
         {
             return CatalogLocator.Resolve(AppConfig["Import:CatalogPath"]);
@@ -1956,8 +2292,11 @@ namespace TiaOpennessApp
         {
             foreach (var r in reports)
             {
-                if (r.Created)
-                    Console.WriteLine($"  [PLUG ] {r.DeviceName}·{r.ModuleName} → slot {r.Slot} ({r.TypeKey})");
+                if (r.Error != null)
+                    Console.WriteLine($"  [ERROR] {r.DeviceName}·{r.ModuleName} slot {r.Slot}: {r.Error}");
+                else if (r.Created)
+                    Console.WriteLine($"  [PLUG ] {r.DeviceName}·{r.ModuleName} → slot {r.Slot} ({r.TypeKey})" +
+                                      (string.IsNullOrEmpty(r.Message) ? string.Empty : $": {r.Message}"));
                 else if (r.Skipped)
                     Console.WriteLine($"  [SKIP ] {r.DeviceName}·{r.ModuleName} slot {r.Slot}: {r.Message ?? "no acció"}");
                 else
@@ -2052,343 +2391,5 @@ namespace TiaOpennessApp
             Console.WriteLine($"\nSummary: {applied} adreces aplicades, {errors} errors.");
         }
 
-        private static void PrintMenu()
-        {
-            Console.WriteLine("┌────────────────────────────────────┐");
-            Console.WriteLine("│            PROJECT MENU            │");
-            Console.WriteLine("├────────────────────────────────────┤");
-            Console.WriteLine("│  1. Project Info                   │");
-            Console.WriteLine("│  2. Network Devices Tree           │");
-            Console.WriteLine("│  3. Export Project to CSV files    │");
-            Console.WriteLine("│  4. Generate Hardware Catalog      │");
-            Console.WriteLine("│  0. Return                         │");
-            Console.WriteLine("└────────────────────────────────────┘");
-            Console.Write("Select: ");
-        }
-
-        private static void ShowProjectInfo(TiaConnection connection)
-        {
-            Console.WriteLine("\n═══ PROJECT INFO ═══");
-            var svc = new ProjectService(connection);
-            svc.PrintProjectInfo();
-        }
-
-        private static void ShowNetworkTree(TiaConnection connection)
-        {
-            Console.WriteLine("\n═══ NETWORK DEVICES TREE ═══\n");
-            var svc = new DevicesAndNetworksService(connection);
-            svc.PrintNetworkTree();
-        }
-
-        private static void ExportDocsFromOpenProject(TiaConnection connection)
-        {
-            string defaultDocsDir = AppConfig["Export:DocsPath"]
-                ?? AppPaths.ExportsDir;
-            Console.Write($"Docs directory [{defaultDocsDir}]: ");
-            string? input = Console.ReadLine()?.Trim();
-            string docsDir = string.IsNullOrEmpty(input) ? defaultDocsDir : input!;
-
-            string catalogPath = ResolveCatalogPath();
-            var catalog = CatalogService.Load(catalogPath);
-            Console.WriteLine($"Catalog: {catalog.Count} entry(s).");
-
-            Console.WriteLine("Extracting network devices from the open project...");
-            var devices = new DevicesAndNetworksService(connection).ExportNetworkDevices();
-            Console.WriteLine("Extracting I/O tags from the open project...");
-            var tags = new TagsExportService(connection).ExportIoTags();
-            Console.WriteLine($"  {tags.Count} I/O tag(s) trobats.");
-            Console.WriteLine("Extracting hardware addresses from the open project...");
-            var moduleAddresses = new TagsExportService(connection).ExportModuleAddresses();
-            Console.WriteLine($"  {moduleAddresses.Count} hw address(es) trobades.");
-            Console.WriteLine("Extracting program blocks from the open project...");
-            BlockDocsExportReport blockReport = new BlocksExportService(connection.Project).ExportDocs(docsDir);
-            int udtCount = blockReport.Blocks.Count(b => string.Equals(b.Kind, "Type", StringComparison.OrdinalIgnoreCase));
-            int tagTableCount = blockReport.Blocks.Count(b => string.Equals(b.Kind, "TagTable", StringComparison.OrdinalIgnoreCase));
-            Console.WriteLine(
-                $"  {blockReport.Blocks.Count - udtCount - tagTableCount} bloc(s), {udtCount} UDT(s), " +
-                $"{tagTableCount} taula(es) de variables; {blockReport.Errors.Count} avís(os).");
-            foreach (string blockError in blockReport.Errors)
-                Console.WriteLine($"  (avís bloc) {blockError}");
-
-            Console.WriteLine("Writing CSV files...");
-            var report = new DocsExportService(docsDir, catalog).Export(
-                devices, tags, moduleAddresses, blockReport.Blocks);
-            Console.WriteLine();
-            Console.WriteLine($"Docs generats a: {report.OutputDir}");
-            Console.WriteLine($"  Devices:    {report.Devices}");
-            Console.WriteLine($"  Modules:    {report.Modules}");
-            Console.WriteLine($"  Subnets:    {report.Subnets}");
-            Console.WriteLine($"  Interfaces: {report.Interfaces}");
-            Console.WriteLine($"  IoTags:     {report.Tags}");
-            Console.WriteLine($"  HwAddr:     {report.ModuleAddresses}");
-            Console.WriteLine($"  Blocks:     {report.Blocks} (blocs + UDT + taules de variables)");
-
-            if (report.TypeKeysMissing.Count > 0)
-            {
-                Console.WriteLine("\nTypeKeys no resolts al catàleg (afegiu-los a Catalog.csv):");
-                foreach (string missing in report.TypeKeysMissing)
-                    Console.WriteLine($"  - {missing}");
-            }
-        }
-
-        private static void GenerateCatalogFromProject(TiaConnection connection)
-        {
-            string catalogPath = ResolveCatalogPath();
-
-            Console.WriteLine("Scanning devices and modules of the open project...");
-            var devices = new DevicesAndNetworksService(connection).ExportNetworkDevices();
-            var candidates = CatalogService.GenerateCandidates(devices);
-            var existing = CatalogService.Load(catalogPath);
-            var merged = CatalogService.Merge(existing, candidates);
-            CatalogService.Save(catalogPath, merged);
-
-            Console.WriteLine($"Catalog: {existing.Count} existing, {candidates.Count} candidates, " +
-                              $"{merged.Count - existing.Count} added.");
-            Console.WriteLine($"Saved: {catalogPath}");
-        }
-
-        private static bool OpenExistingProjectFlow(TiaConnection connection)
-        {
-            Console.WriteLine("\n═══ OPEN EXISTING PROJECT ═══");
-
-            string directory = ReadAndRememberValue("Project path", "TiaPortal:ProjectPath");
-            string projectName = ReadAndRememberValue("Project name", "TiaPortal:ProjectName");
-
-            string projectPath = ResolveProjectPath(directory, projectName);
-
-            Console.WriteLine("Opening project (read-only)...");
-            connection.OpenProject(projectPath);
-            Console.WriteLine("Project opened.\n");
-
-            return RunOpenProjectMenu(connection);
-        }
-
-        private static bool CreateNewProjectFlow(TiaConnection connection)
-        {
-            Console.WriteLine("\n═══ CREATE NEW PROJECT ═══");
-
-            string targetDirectory = ReadAndRememberValue("Destination directory", "TiaPortal:NewProjectPath");
-            string projectName = ReadAndRememberValue("Project name", "TiaPortal:NewProjectName");
-
-            Console.WriteLine("Creating new project (ProjectComposition.Create)...");
-            var svc = new ProjectCreationService(connection);
-            var created = svc.CreateNewProject(targetDirectory, projectName);
-
-            Console.WriteLine($"Created project: {created.Path.FullName}");
-            Console.WriteLine($"  Name:       {created.Name}");
-            Console.WriteLine($"  Version:    {created.Version}");
-
-            string createdPath = created.Path.FullName;
-            created.Close();
-            Console.WriteLine("Project created and closed.");
-
-            Console.Write("Open the new project to work with it? (y/N): ");
-            string? answer = Console.ReadLine()?.Trim();
-            if (answer != null && answer.Equals("y", StringComparison.OrdinalIgnoreCase))
-            {
-                connection.OpenProject(createdPath);
-                Console.WriteLine("Project opened.\n");
-                return RunOpenProjectMenu(connection);
-            }
-            return false;
-        }
-
-        private static bool RunOpenProjectMenu(TiaConnection connection)
-        {
-            bool running = true;
-            while (running)
-            {
-                PrintMenu();
-                string? choice = Console.ReadLine()?.Trim();
-                if (choice == null)
-                {
-                    Console.WriteLine();
-                    return false;
-                }
-
-                switch (choice)
-                {
-                    case "1":
-                        ShowProjectInfo(connection);
-                        break;
-                    case "2":
-                        ShowNetworkTree(connection);
-                        break;
-                    case "3":
-                        ExportDocsFromOpenProject(connection);
-                        break;
-                    case "4":
-                        GenerateCatalogFromProject(connection);
-                        break;
-                    case "0":
-                        Console.WriteLine("Back to main menu.\n");
-                        return false;
-                    default:
-                        Console.WriteLine("Invalid option.");
-                        break;
-                }
-
-                Console.WriteLine("\nPress any key to continue...");
-                WaitForKey();
-                Console.Clear();
-            }
-            return false;
-        }
-
-        private static string ResolveProjectPath(string directory, string projectName)
-        {
-            string dir = directory?.Trim() ?? string.Empty;
-            string name = projectName?.Trim() ?? string.Empty;
-
-            if (name.EndsWith(".ap21", StringComparison.OrdinalIgnoreCase))
-                return Path.GetFullPath(name);
-            if (dir.EndsWith(".ap21", StringComparison.OrdinalIgnoreCase))
-                return Path.GetFullPath(dir);
-
-            if (string.IsNullOrWhiteSpace(dir) && string.IsNullOrWhiteSpace(name))
-                throw new InvalidOperationException("Project path/name not configured and neither provided.");
-
-            string full = Path.Combine(dir, name, name + ".ap21");
-            Console.WriteLine($"Using project: {full}");
-            return full;
-        }
-
-        /// <summary>
-        /// Resol l'entrada de l'usuari a un fitxer de projecte TIA (.ap*).
-        /// Accepta: camí complet del fitxer, carpeta del projecte, o nom del
-        /// projecte dins de TiaPortal:ProjectPath / TiaPortal:NewProjectPath.
-        /// Retorna null si no es troba cap projecte.
-        /// </summary>
-        private static string? ResolveProjectFile(string input)
-        {
-            if (string.IsNullOrWhiteSpace(input))
-                return null;
-
-            string value = input.Trim().Trim('"');
-
-            static string? FirstProjectIn(string dir)
-            {
-                if (!Directory.Exists(dir))
-                    return null;
-                return Directory.GetFiles(dir, "*.ap*", SearchOption.TopDirectoryOnly)
-                    .Where(f => Path.GetExtension(f).StartsWith(".ap", StringComparison.OrdinalIgnoreCase)
-                                && Path.GetExtension(f).Length > 3
-                                && char.IsDigit(Path.GetExtension(f)[3]))
-                    .OrderByDescending(f => f, StringComparer.OrdinalIgnoreCase)
-                    .FirstOrDefault();
-            }
-
-            if (File.Exists(value))
-                return Path.GetFullPath(value);
-
-            string? inFolder = FirstProjectIn(value);
-            if (inFolder != null)
-                return Path.GetFullPath(inFolder);
-
-            if (Path.IsPathRooted(value))
-                return null;
-
-            foreach (string key in new[] { "TiaPortal:ProjectPath", "TiaPortal:NewProjectPath" })
-            {
-                string? root = AppConfig[key];
-                if (string.IsNullOrWhiteSpace(root))
-                    continue;
-
-                string candidate = Path.Combine(root, value);
-                if (File.Exists(candidate))
-                    return Path.GetFullPath(candidate);
-
-                string? found = FirstProjectIn(candidate);
-                if (found != null)
-                    return Path.GetFullPath(found);
-            }
-
-            return null;
-        }
-
-        private static string ReadAndRememberValue(string label, string settingsKey)
-        {
-            string configured = AppConfig[settingsKey] ?? string.Empty;
-            string value = ReadRequiredValue(label, configured);
-
-            if (!string.Equals(value, configured, StringComparison.Ordinal))
-                PersistAppSettings((settingsKey, value));
-
-            return value;
-        }
-
-        private static void PersistAppSettings(params (string Key, string Value)[] updates)
-        {
-            // Instal·lada: Program Files és de només lectura -> es desa a Documents\TIAO\appsettings.json.
-            string configPath = AppPaths.WritableSettingsPath;
-            if (!File.Exists(configPath))
-            {
-                if (AppPaths.UserSettingsPath == null)
-                    return;
-                Directory.CreateDirectory(Path.GetDirectoryName(configPath)!);
-                File.WriteAllText(configPath, "{}");
-            }
-
-            JsonNode? root = JsonNode.Parse(File.ReadAllText(configPath));
-            if (root is not JsonObject settings)
-                return;
-
-            foreach ((string key, string value) in updates)
-            {
-                string[] segments = key.Split(':');
-                JsonObject current = settings;
-                for (int i = 0; i < segments.Length - 1; i++)
-                {
-                    if (current[segments[i]] is not JsonObject nested)
-                    {
-                        nested = new JsonObject();
-                        current[segments[i]] = nested;
-                    }
-                    current = nested;
-                }
-                current[segments[segments.Length - 1]] = value;
-            }
-
-            WriteFile(configPath, JsonSerializer.Serialize(settings, ConfigJsonOptions));
-            _appConfig = null;
-        }
-
-        private static string ReadRequiredValue(string label, string configuredDefault)
-        {
-            string prefix = string.IsNullOrWhiteSpace(configuredDefault)
-                ? $"{label}: "
-                : $"{label} [{configuredDefault}]: ";
-
-            while (true)
-            {
-                Console.Write(prefix);
-                string input = Console.ReadLine()?.Trim() ?? string.Empty;
-                if (input.Length > 0)
-                    return input;
-                if (!string.IsNullOrWhiteSpace(configuredDefault))
-                    return configuredDefault;
-                Console.WriteLine("A value is required.");
-            }
-        }
-
-        private static string ReadOptionalValue(string label, string configuredDefault)
-        {
-            string prefix = string.IsNullOrWhiteSpace(configuredDefault)
-                ? $"{label}: "
-                : $"{label} [{configuredDefault}]: ";
-
-            Console.Write(prefix);
-            string input = Console.ReadLine()?.Trim() ?? string.Empty;
-            return input.Length > 0 ? input : (configuredDefault ?? string.Empty);
-        }
-
-        private static void WriteFile(string path, string content)
-        {
-            string? directory = Path.GetDirectoryName(path);
-            if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
-                Directory.CreateDirectory(directory);
-
-            File.WriteAllText(path, content);
-        }
     }
 }

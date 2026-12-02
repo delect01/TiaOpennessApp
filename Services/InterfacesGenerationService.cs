@@ -419,6 +419,19 @@ namespace TiaOpennessApp.Services
                 if (string.Equals(current, value, StringComparison.OrdinalIgnoreCase))
                     return false;
 
+                // TIA generates the name from the device name unless automatic generation is off;
+                // while it is on, PnDeviceName is read-only.
+                try
+                {
+                    if (eng.GetAttributeInfos().Any(a => a.Name == "PnDeviceNameAutoGeneration")
+                        && eng.GetAttribute("PnDeviceNameAutoGeneration") is bool auto && auto)
+                        eng.SetAttribute("PnDeviceNameAutoGeneration", false);
+                }
+                catch
+                {
+                    // Not settable on this object: the SetAttribute below reports the real error.
+                }
+
                 eng.SetAttribute(name, value);
                 nameUsed = name;
                 return true;

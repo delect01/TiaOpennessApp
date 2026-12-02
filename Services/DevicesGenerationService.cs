@@ -32,7 +32,6 @@ namespace TiaOpennessApp.Services
             IReadOnlyDictionary<string, string>? rootItemNames = null)
         {
             var results = new List<DeviceGenerationItemReport>();
-            DeviceComposition devices = _project.Devices;
 
             foreach (var spec in deviceSpecs)
             {
@@ -66,11 +65,18 @@ namespace TiaOpennessApp.Services
                     Device? device = null;
                     var errors = new List<string>();
 
-                    foreach (string identifier in BuildIdentifiers(entry, spec.Firmware))
+                    // A station type without identifier (ET 200eco "station") is created through its
+                    // head module: the catalog entry with the same order number that has one.
+                    CatalogEntry createEntry = entry;
+                    if (string.IsNullOrWhiteSpace(entry.Identifier) && !string.IsNullOrWhiteSpace(entry.Mlfb))
+                        createEntry = _catalog.Values.FirstOrDefault(e => !string.IsNullOrWhiteSpace(e.Identifier)
+                            && string.Equals(e.Mlfb, entry.Mlfb, StringComparison.OrdinalIgnoreCase)) ?? entry;
+
+                    foreach (string identifier in BuildIdentifiers(createEntry, spec.Firmware))
                     {
                         try
                         {
-                            device = devices.CreateWithItem(identifier, itemName, spec.DeviceName);
+                            device = CreateInRightGroup(identifier, itemName, spec.DeviceName);
                             break;
                         }
                         catch (Exception ex)
@@ -94,6 +100,31 @@ namespace TiaOpennessApp.Services
             return results;
         }
 
+        /// <summary>
+        /// I/O devices (ET 200SP, drives…) go to "Ungrouped devices", as TIA does and as the GSD devices
+        /// imported from AML; devices with software (PLC, HMI) stay at the top level. The kind is known
+        /// only after creation: a device with software created in the ungrouped group is recreated at the top.
+        /// </summary>
+        private Device CreateInRightGroup(string identifier, string itemName, string deviceName)
+        {
+            Device? ungrouped = null;
+            try
+            {
+                ungrouped = _project.UngroupedDevicesGroup.Devices.CreateWithItem(identifier, itemName, deviceName);
+            }
+            catch (EngineeringException)
+            {
+                // Not allowed there: create it at the top level.
+            }
+            if (ungrouped != null)
+            {
+                if (TagsExportService.FindSoftwareContainer(ungrouped) == null)
+                    return ungrouped;
+                ungrouped.Delete();
+            }
+            return _project.Devices.CreateWithItem(identifier, itemName, deviceName);
+        }
+
         private static string DeviceNameToItemName(DeviceSpec spec, IReadOnlyDictionary<string, string>? rootItemNames)
         {
             if (rootItemNames != null
@@ -106,27 +137,33 @@ namespace TiaOpennessApp.Services
         private static List<string> BuildIdentifiers(CatalogEntry entry, string? firmware)
         {
             var list = new List<string>();
-
-            if (entry.Identifier?.Length > 0)
-                list.Add(entry.Identifier);
+            void Add(string identifier)
+            {
+                if (!list.Contains(identifier, StringComparer.OrdinalIgnoreCase))
+                    list.Add(identifier);
+            }
 
             string mlfb = entry.Mlfb;
             string compact = "OrderNumber:" + mlfb;
             string styled = "OrderNumber:" + InsertStandardSpacing(mlfb);
 
-            if (!list.Contains(compact, StringComparer.OrdinalIgnoreCase))
-                list.Add(compact);
-
-            if (!string.Equals(compact, styled, StringComparison.OrdinalIgnoreCase)
-                && !list.Contains(styled, StringComparer.OrdinalIgnoreCase))
-                list.Add(styled);
-
+            // The device's own firmware first: the catalog identifier carries the version of the
+            // project it was extracted from (e.g. .../V3.0 while this device is V3.1).
             if (!string.IsNullOrWhiteSpace(firmware))
             {
-                string fw = firmware!;
-                list.Add(compact + "/" + fw);
-                list.Add(styled + "/" + fw);
+                string fw = firmware!.Trim();
+                string catalogId = entry.Identifier ?? string.Empty;
+                int slash = catalogId.LastIndexOf('/');
+                if (catalogId.StartsWith("OrderNumber:", StringComparison.OrdinalIgnoreCase) && slash > 0)
+                    Add(catalogId.Substring(0, slash) + "/" + fw);
+                Add(styled + "/" + fw);
+                Add(compact + "/" + fw);
             }
+
+            if (entry.Identifier?.Length > 0)
+                Add(entry.Identifier);
+            Add(compact);
+            Add(styled);
 
             return list;
         }

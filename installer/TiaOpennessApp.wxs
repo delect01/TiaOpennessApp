@@ -1,17 +1,20 @@
 <!--
-  Instal·lador MSI de TiaOpennessApp (WiX v6).
-  Es compila des de publish.bat:
+  MSI installer of TIAO Engineering (WiX v6, ROADMAP R4).
+  Built by publish.bat:
     wix build installer\TiaOpennessApp.wxs -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext
-              -d SourceDir=<carpeta del paquet> -d Version=<x.y.z> -o <sortida.msi>
+              -d SourceDir=<package folder> -d Version=<x.y.z> -o <output.msi>
 
-  Carpeta per defecte: C:\Program Files (x86)\TiaOpennessApp (es pot canviar al diàleg
-  o amb: msiexec /i TiaOpennessApp.msi INSTALLFOLDER="D:\Eines\TiaO" /qn).
-  Les dades d'usuari (imports, exports, catalog) les crea l'app a Documents\TIAO.
+  Package folder: TIAO.exe (self-contained .NET 10) at the root, the TIA Portal Openness engine
+  (TiaOpennessApp.exe, .NET Framework 4.8) in engine\.
+  Default folder: C:\Program Files\TIAO Engineering (change it in the dialog or with
+  msiexec /i TIAO.msi INSTALLFOLDER="D:\Tools\TIAO" /qn).
+  Same UpgradeCode as the former "TIA Openness App" MSI: installing this one removes it.
+  User data: Documents\TIAO; settings: %AppData%\TIAO\settings.json (both created by the app).
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
 
-  <Package Name="TIA Openness App"
+  <Package Name="TIAO Engineering"
            Manufacturer="EQUIPCERAMIC S.A."
            Version="$(var.Version)"
            UpgradeCode="257fae9d-9e5d-4b13-97e2-81e9451dd390"
@@ -19,12 +22,12 @@
            Language="1027"
            Codepage="1252">
 
-    <SummaryInformation Description="TIA Portal Openness V21 - Engineering Tool" Codepage="1252" />
+    <SummaryInformation Description="TIAO Engineering - TIA Portal Openness V21" Codepage="1252" />
 
     <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="Ja hi ha instal·lada una versió més nova de [ProductName]." />
     <MediaTemplate EmbedCab="yes" />
 
-    <!-- .NET Framework 4.8 (Release >= 528040) -->
+    <!-- The engine needs .NET Framework 4.8 (Release >= 528040); TIAO brings its own .NET 10. -->
     <Property Id="NETFX48RELEASE">
       <RegistrySearch Id="NetFx48Search" Root="HKLM"
                       Key="SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full"
@@ -33,48 +36,49 @@
     <Launch Condition="Installed OR (NETFX48RELEASE AND NETFX48RELEASE &gt;= &quot;#528040&quot;)"
             Message="Cal .NET Framework 4.8 o superior." />
 
-    <!-- Carpeta d'instal·lació (Program Files (x86)) -->
-    <StandardDirectory Id="ProgramFilesFolder">
-      <Directory Id="INSTALLFOLDER" Name="TiaOpennessApp" />
+    <!-- Install folder (64-bit Program Files) -->
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="TIAO Engineering" />
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder">
-      <Directory Id="AppMenuFolder" Name="TIA Openness App" />
+      <Directory Id="AppMenuFolder" Name="TIAO Engineering" />
     </StandardDirectory>
 
-    <!-- Tots els fitxers del paquet (exe, DLL, appsettings, catalog inicial, scripts) -->
+    <!-- Every file of the package (TIAO + runtime, engine\, docs, scripts), subfolders included -->
     <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
       <Files Include="$(var.SourceDir)\**" />
     </ComponentGroup>
 
     <Component Id="StartMenuShortcuts" Directory="AppMenuFolder">
       <Shortcut Id="AppShortcut"
-                Name="TIA Openness App"
-                Description="TIA Portal Openness V21 - Engineering Tool"
-                Target="[INSTALLFOLDER]TiaOpennessApp.exe" />
+                Name="TIAO Engineering"
+                Description="TIA Portal projects: hardware, program, catalog and project editor"
+                Target="[INSTALLFOLDER]TIAO.exe"
+                WorkingDirectory="INSTALLFOLDER" />
       <Shortcut Id="FixAllowListShortcut"
                 Name="Reparar AllowList Openness"
                 Target="[INSTALLFOLDER]fix_allowlist.bat"
                 WorkingDirectory="INSTALLFOLDER" />
       <RemoveFolder Id="RemoveAppMenuFolder" On="uninstall" />
-      <RegistryValue Root="HKLM" Key="Software\EQUIPCERAMIC\TiaOpennessApp"
+      <RegistryValue Root="HKLM" Key="Software\EQUIPCERAMIC\TIAO"
                      Name="InstallFolder" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
     </Component>
 
-    <Feature Id="Main" Title="TIA Openness App" Level="1" ConfigurableDirectory="INSTALLFOLDER">
+    <Feature Id="Main" Title="TIAO Engineering" Level="1" ConfigurableDirectory="INSTALLFOLDER">
       <ComponentGroupRef Id="AppFiles" />
       <ComponentRef Id="StartMenuShortcuts" />
     </Feature>
 
-    <!-- AllowList d'Openness (HKLM): es registra l'exe instal·lat sense finestra de consola. -->
+    <!-- Openness AllowList (HKLM): registers the installed engine without a console window. -->
     <SetProperty Id="RegisterAllowList"
-                 Value="&quot;[INSTALLFOLDER]TiaOpennessApp.exe&quot; --fix-allowlist"
+                 Value="&quot;[INSTALLFOLDER]engine\TiaOpennessApp.exe&quot; --fix-allowlist"
                  Before="RegisterAllowList" Sequence="execute" />
     <CustomAction Id="RegisterAllowList"
                   BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec"
                   Execute="deferred" Impersonate="no" Return="ignore" />
 
     <SetProperty Id="UnregisterAllowList"
-                 Value="&quot;[INSTALLFOLDER]TiaOpennessApp.exe&quot; --remove-allowlist"
+                 Value="&quot;[INSTALLFOLDER]engine\TiaOpennessApp.exe&quot; --remove-allowlist"
                  Before="UnregisterAllowList" Sequence="execute" />
     <CustomAction Id="UnregisterAllowList"
                   BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec"
@@ -87,7 +91,7 @@
               Condition="NOT REMOVE~=&quot;ALL&quot;" />
     </InstallExecuteSequence>
 
-    <!-- UI: Benvinguda -> Carpeta d'instal·lació -> Instal·lar (sense pantalla de llicència) -->
+    <!-- UI: Welcome -> Install folder -> Install (no licence page) -->
     <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
     <UI>
       <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg"

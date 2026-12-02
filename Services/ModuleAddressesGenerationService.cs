@@ -50,7 +50,10 @@ namespace TiaOpennessApp.Services
                 return reports;
 
             var pending = new List<(ModuleAddressGenerationItemReport Report, Address Address, int Target)>();
-            var targetSet = new HashSet<(char Area, int Start)>();
+            // Addresses of the documents already at their value: phase A2 must not move them. Any other
+            // address in a target range is moved, even when it happens to start at a target value
+            // (e.g. a drive module TIA placed at I541, the start of an ET 200SP card).
+            var alreadyAtTarget = new HashSet<Address>(new ReferenceComparer<Address>());
 
             // Pass 1: resoldre totes les adreces i recollir objectius i pendents.
             // L'espai d'adreces I/Q pot ser compartit entre dispositius, així que
@@ -86,12 +89,11 @@ namespace TiaOpennessApp.Services
                             continue;
                         }
 
-                        targetSet.Add((FirstChar(spec.IoType), spec.StartAddress));
-
                         // Length és read-only a l'API (el fixa el tipus de mòdul);
                         // només StartAddress és ajustable.
                         if (SafeNumber(resolution.Address!.StartAddress) == spec.StartAddress)
                         {
+                            alreadyAtTarget.Add(resolution.Address!);
                             report.Applied = true;
                             report.Message = "ja coincidia";
                             continue;
@@ -118,9 +120,16 @@ namespace TiaOpennessApp.Services
             // totes les adreces pendents per alliberar el bloc dens auto-assignat.
             if (pending.Count > 0)
                 Console.WriteLine($"  Fase A: alliberant {pending.Count} adreça(es)...");
+            // Adreces de només lectura: la sortida d'alguns mòduls F (F-DQ 6DB01) va acoblada a
+            // l'entrada; es comprova al final que hagi seguit la seva entrada.
+            var coupled = new HashSet<ModuleAddressGenerationItemReport>(new ReferenceComparer<ModuleAddressGenerationItemReport>());
             foreach (var (report, address, _) in pending)
             {
-                if (!TryParkAddress(address))
+                if (TryParkAddress(address))
+                    continue;
+                if (LastParkError != null && LastParkError.IndexOf("read-only", StringComparison.OrdinalIgnoreCase) >= 0)
+                    coupled.Add(report);
+                else
                     report.Error = $"No s'ha pogut moure l'adreça de '{report.ModuleName}' a la zona temporal: {LastParkError}";
             }
 
@@ -134,7 +143,7 @@ namespace TiaOpennessApp.Services
                 Console.WriteLine($"  Fase A2: revisant {allAddresses.Count} adreces del projecte per col·lisions...");
             foreach (Address occupied in allAddresses)
             {
-                if (pendingSet.Contains(occupied))
+                if (pendingSet.Contains(occupied) || alreadyAtTarget.Contains(occupied))
                     continue;
 
                 char area = IoTypeOf(occupied.IoType);
@@ -142,13 +151,12 @@ namespace TiaOpennessApp.Services
                     continue;
 
                 int occStart = SafeNumber(occupied.StartAddress);
-                if (targetSet.Contains((area, occStart)))
-                    continue;
 
-                int occLen = Math.Max(1, SafeNumber(occupied.Length));
+                // Address.Length is in bits: compare whole byte ranges, not only the first byte.
+                int occLen = Bytes(SafeNumber(occupied.Length));
                 bool collides = pending.Any(p =>
                     FirstChar(p.Report.IoType) == area &&
-                    RangesOverlap(occStart, occLen, p.Target, 1));
+                    RangesOverlap(occStart, occLen, p.Target, Bytes(p.Report.Length)));
                 if (collides)
                     TryParkAddress(occupied);
             }
@@ -158,7 +166,7 @@ namespace TiaOpennessApp.Services
                 Console.WriteLine("  Fase B: assignant les adreces finals...");
             foreach (var (report, address, target) in pending)
             {
-                if (report.Error != null)
+                if (report.Error != null || coupled.Contains(report))
                     continue;
 
                 try
@@ -179,6 +187,20 @@ namespace TiaOpennessApp.Services
                 catch (Exception ex)
                 {
                     report.Error = ex.Message;
+                }
+            }
+
+            foreach (var (report, address, target) in pending.Where(p => coupled.Contains(p.Report)))
+            {
+                int actual = SafeNumber(address.StartAddress);
+                if (actual == target)
+                {
+                    report.Applied = true;
+                    report.Message = "acoblada a l'entrada (només lectura), coincideix";
+                }
+                else
+                {
+                    report.Error = $"Adreça {report.IoType} de només lectura (acoblada a l'entrada a TIA): és {actual}, s'esperava {target}.";
                 }
             }
 
@@ -248,6 +270,29 @@ namespace TiaOpennessApp.Services
             return null;
         }
 
+        private static DeviceItem? FindItemBySanitizedName(Device device, string sanitized)
+        {
+            DeviceItem? Walk(DeviceItem item)
+            {
+                if (string.Equals(DocsExportService.SanitizeModuleName(item.Name, string.Empty), sanitized, StringComparison.OrdinalIgnoreCase))
+                    return item;
+                foreach (DeviceItem child in item.DeviceItems)
+                {
+                    DeviceItem? found = Walk(child);
+                    if (found != null)
+                        return found;
+                }
+                return null;
+            }
+            foreach (DeviceItem top in device.DeviceItems)
+            {
+                DeviceItem? found = Walk(top);
+                if (found != null)
+                    return found;
+            }
+            return null;
+        }
+
         private static DeviceItem? FindItemRecursive(DeviceItem item, string name)
         {
             if (item.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
@@ -282,6 +327,9 @@ namespace TiaOpennessApp.Services
         private static AddressResolution FindAddress(Device device, string moduleName, string subModuleName, string ioType)
         {
             DeviceItem? module = FindItemByName(device, moduleName);
+            // Devices kept from the golden AML keep TIA's original item names, while the documents
+            // hold the sanitized ones ("4Ports_1" → "M_4Ports_1").
+            module ??= FindItemBySanitizedName(device, moduleName);
             if (module == null)
                 return new AddressResolution { Error = $"Mòdul '{moduleName}' no trobat al dispositiu '{device.Name}'." };
 
@@ -295,6 +343,9 @@ namespace TiaOpennessApp.Services
                     // en crear-lo. Agafa l'únic item sota el mòdul amb adreça del tipus.
                     target = FindSingleItemWithAddress(module, FirstChar(ioType));
                 }
+                // GSD devices (e.g. IO-Link masters, encoders): the submodule is not always below the
+                // module item in TIA's tree; look for it by name in the whole device.
+                target ??= FindItemByName(device, subModuleName!);
                 if (target == null)
                     return new AddressResolution { Error = $"Submòdul '{subModuleName}' no trobat sota el mòdul '{moduleName}'." };
             }
@@ -328,6 +379,8 @@ namespace TiaOpennessApp.Services
             return value.Length > 0 ? value[0] : '\0';
         }
 
+        private static int Bytes(int bits) => Math.Max(1, (bits + 7) / 8);
+
         private static bool RangesOverlap(int s1, int l1, int s2, int l2)
         {
             return s1 < s2 + l2 && s2 < s1 + l1;
@@ -345,7 +398,8 @@ namespace TiaOpennessApp.Services
             // fins a 4000 intents per adreça i semblava que l'app es penjava.
             // Límit d'intents, i si l'error no és de col·lisió (sempre el mateix
             // missatge des del principi, p. ex. adreça no modificable) es para aviat.
-            int len = Math.Max(2, SafeNumber(address.Length));
+            // Address.Length is in bits; the cursor moves in bytes (a 1024-bit robot module = 128 bytes).
+            int len = Math.Max(2, Bytes(SafeNumber(address.Length)));
             if (len % 2 != 0) len++;
             string? firstError = null;
             int sameErrorCount = 0;
@@ -385,7 +439,8 @@ namespace TiaOpennessApp.Services
             var all = new List<Address>();
             try
             {
-                foreach (Device device in _project.Devices)
+                // Every device, also those in groups or ungrouped (GSD devices of the golden AML).
+                foreach (Device device in DevicesAndNetworksService.EnumerateAllDevices(_project))
                 {
                     try { all.AddRange(EnumerateDeviceAddresses(device)); }
                     catch { }
