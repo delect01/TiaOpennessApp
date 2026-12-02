@@ -337,7 +337,7 @@ namespace TiaOpennessApp.Services
             ReadDrives(sheets, cpuName, field, catalog, options, usedIps, result);
 
             // Devices of catalog kits (robots): one per sheet that names a kit.
-            ReadKitDevices(sheets, field, catalog, options, usedIps, result);
+            ReadKitDevices(sheets, cpuName, field, catalog, options, usedIps, usedTags, usedAddresses, result);
             AssignAxisAddresses(options, result);
             CheckAddressOverlaps(result);
 
@@ -1262,10 +1262,13 @@ namespace TiaOpennessApp.Services
         /// </summary>
         private static void ReadKitDevices(
             List<Sheet> sheets,
+            string plcName,
             CpuInterface? field,
             CatalogIndex catalog,
             Options options,
             Dictionary<string, string> usedIps,
+            Dictionary<string, string> usedTags,
+            Dictionary<string, string> usedAddresses,
             Result result)
         {
             List<KitDefinition> kits = options.Kits.Where(k => Collapse(k.Name).Length >= 6).ToList();
@@ -1290,7 +1293,7 @@ namespace TiaOpennessApp.Services
                         if (kit == null)
                             continue;
                         found = true;
-                        AddKitDevice(sheet, r, c, kit, field, catalog, options, usedIps, result);
+                        AddKitDevice(sheet, r, c, kit, plcName, field, catalog, options, usedIps, usedTags, usedAddresses, result);
                     }
                 }
             }
@@ -1301,10 +1304,13 @@ namespace TiaOpennessApp.Services
             int row,
             int kitCol,
             KitDefinition kit,
+            string plcName,
             CpuInterface? field,
             CatalogIndex catalog,
             Options options,
             Dictionary<string, string> usedIps,
+            Dictionary<string, string> usedTags,
+            Dictionary<string, string> usedAddresses,
             Result result)
         {
             var doc = result.Document;
@@ -1348,7 +1354,10 @@ namespace TiaOpennessApp.Services
                     {
                         ipRow = r;
                         ipCol = c;
-                        ip = Octets(sheet, r, c + 1);
+                        int first = c + 1;
+                        while (first < sheet.Width(r) && sheet.Cell(r, first).Trim().Length == 0)
+                            first++;
+                        ip = Octets(sheet, r, first);
                         break;
                     }
                 }
@@ -1420,19 +1429,48 @@ namespace TiaOpennessApp.Services
                 });
             }
 
-            // I/Q: the kit's fixed ranges and the allowed GSD modules, placed with the axes.
+            // I/Q: the kit's fixed ranges and the allowed GSD modules. With a start byte in the sheet
+            // ("PROFINET  2738") they follow each other from it (same byte for I and Q); without one they
+            // are placed with the axes.
+            int? sheetStart = KitSheetStart(sheet);
+            int cursor = sheetStart ?? 0;
+            var fixedRanges = new List<ModuleAddressSpec>();
             void Pending(string module, string subModule, List<KitAddress> ranges)
             {
-                result.PendingAxisAddresses.Add(new AxisAddress
+                int inBytes = ranges.Where(a => a.IoType == "I").Sum(a => (a.LengthBits + 7) / 8);
+                int outBytes = ranges.Where(a => a.IoType == "Q").Sum(a => (a.LengthBits + 7) / 8);
+                if (sheetStart == null)
                 {
-                    Device = name,
-                    ModuleName = module,
-                    SubModuleName = subModule,
-                    Kit = true,
-                    TypeIdentifier = ranges[0].TypeIdentifier,
-                    InputBytes = ranges.Where(a => a.IoType == "I").Sum(a => (a.LengthBits + 7) / 8),
-                    OutputBytes = ranges.Where(a => a.IoType == "Q").Sum(a => (a.LengthBits + 7) / 8),
-                });
+                    result.PendingAxisAddresses.Add(new AxisAddress
+                    {
+                        Device = name,
+                        ModuleName = module,
+                        SubModuleName = subModule,
+                        Kit = true,
+                        TypeIdentifier = ranges[0].TypeIdentifier,
+                        InputBytes = inBytes,
+                        OutputBytes = outBytes,
+                    });
+                    return;
+                }
+                foreach ((string io, int bytes) in new[] { ("I", inBytes), ("Q", outBytes) })
+                {
+                    if (bytes <= 0)
+                        continue;
+                    var spec = new ModuleAddressSpec
+                    {
+                        Device = name,
+                        ModuleName = module,
+                        SubModuleName = subModule,
+                        TypeIdentifier = ranges[0].TypeIdentifier,
+                        IoType = io,
+                        StartAddress = cursor,
+                        Length = bytes * 8,
+                    };
+                    doc.ModuleAddresses.Add(spec);
+                    fixedRanges.Add(spec);
+                }
+                cursor += Math.Max(inBytes, outBytes);
             }
             foreach (var g in kit.Addresses.GroupBy(a => (Item(KitService.Expand(a.ModuleName, name)), Item(KitService.Expand(a.SubModuleName, name)))))
                 Pending(g.Key.Item1, g.Key.Item2, g.ToList());
@@ -1477,8 +1515,173 @@ namespace TiaOpennessApp.Services
                     added.Add($"{option.Name}: {string.Join(", ", moduleNames)}");
             }
 
+            int signals = sheetStart != null ? ReadKitSignals(sheet, name, plcName, fixedRanges, usedTags, usedAddresses, result) : 0;
             result.Info.Add($"{sheet.Name} → {name} (kit {kit.Name}, {Ip(ip)})"
-                + (added.Count > 0 ? ": " + string.Join(", ", added) : string.Empty) + ".");
+                + (added.Count > 0 ? ": " + string.Join(", ", added) : string.Empty)
+                + (sheetStart != null ? $", I/Q from byte {sheetStart}..{cursor - 1}, {signals} tag(s)" : string.Empty) + ".");
+        }
+
+        /// <summary>First number after a "PROFINET" cell in the first rows of a kit sheet (the device's start byte).</summary>
+        private static int? KitSheetStart(Sheet sheet)
+        {
+            for (int r = 0; r < Math.Min(sheet.Rows.Length, 20); r++)
+            {
+                for (int c = 0; c < sheet.Width(r); c++)
+                {
+                    if (!sheet.Cell(r, c).Trim().Equals("PROFINET", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    for (int cc = c + 1; cc < Math.Min(sheet.Width(r), c + 8); cc++)
+                    {
+                        string v = sheet.Cell(r, cc).Trim();
+                        if (v.Length > 0)
+                            return Int(v);
+                    }
+                }
+            }
+            return null;
+        }
+
+        private static readonly Regex RobotSignalRegex = new Regex(@"^\s*([A-Z]{2})\s*\[\s*(\d+)\s*\]\s*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+        /// <summary>
+        /// Signals of a robot I/O map sheet: a header row with "INPUT" (robot inputs = PLC outputs %Q) and
+        /// "OUTPUT" (robot outputs = PLC inputs %I); on each side the columns GROUP, INT, BYTE, Bit and
+        /// DESCRIPCIÓN. A row with a description is one tag: a bit (UI[n] / DI n → Bool) at BYTE.Bit (the byte
+        /// is written on the first bit of each byte), or a group (GROUP n with INT = first byte → Int).
+        /// Names: Q_&lt;device&gt;_DI17, I_&lt;device&gt;_UO2, Q_&lt;device&gt;_GI4...; comment = the description.
+        /// </summary>
+        private static int ReadKitSignals(
+            Sheet sheet,
+            string device,
+            string plcName,
+            List<ModuleAddressSpec> ranges,
+            Dictionary<string, string> usedTags,
+            Dictionary<string, string> usedAddresses,
+            Result result)
+        {
+            int header = -1, inCol = -1, outCol = -1;
+            for (int r = 0; r < Math.Min(sheet.Rows.Length, 30) && header < 0; r++)
+            {
+                inCol = outCol = -1;
+                for (int c = 0; c < sheet.Width(r); c++)
+                {
+                    string v = sheet.Cell(r, c).Trim().ToUpperInvariant();
+                    if (v == "INPUT" && inCol < 0) inCol = c;
+                    else if (v == "OUTPUT" && outCol < 0) outCol = c;
+                }
+                if (inCol >= 0 && outCol > inCol)
+                    header = r;
+            }
+            if (header < 0)
+            {
+                Warning(result, sheet.Name, 0, 0, $"Device '{device}': no INPUT / OUTPUT header row; its signals are not imported.");
+                return 0;
+            }
+
+            int Column(int from, int to, string label)
+            {
+                for (int c = from; c < to; c++)
+                    if (sheet.Cell(header, c).Trim().ToUpperInvariant().StartsWith(label, StringComparison.Ordinal))
+                        return c;
+                return -1;
+            }
+
+            int count = 0;
+            int width = Enumerable.Range(header, Math.Max(1, sheet.Rows.Length - header)).Max(r => sheet.Width(r));
+            foreach ((int sideCol, int end, string area, string bitKind, string groupKind) in new[]
+                     {
+                         (inCol, outCol, "Q", "DI", "GI"),
+                         (outCol, width, "I", "DO", "GO"),
+                     })
+            {
+                int groupCol = Column(sideCol + 1, end, "GROUP"), intCol = Column(sideCol + 1, end, "INT"),
+                    byteCol = Column(sideCol + 1, end, "BYTE"), bitCol = Column(sideCol + 1, end, "BIT"),
+                    descCol = Column(sideCol + 1, end, "DESCRIPCI");
+                if (byteCol < 0 || bitCol < 0 || descCol < 0)
+                {
+                    Warning(result, sheet.Name, header, sideCol, $"Device '{device}': no BYTE / Bit / DESCRIPCIÓN columns after '{sheet.Cell(header, sideCol).Trim()}'.");
+                    continue;
+                }
+
+                int? lastByte = null;
+                for (int r = header + 1; r < sheet.Rows.Length; r++)
+                {
+                    string desc = sheet.Cell(r, descCol).Trim();
+                    int? group = groupCol >= 0 ? Int(sheet.Cell(r, groupCol)) : null;
+                    int? groupByte = intCol >= 0 ? Int(sheet.Cell(r, intCol)) : null;
+                    string tagName, address, type;
+                    int firstByte, bytes;
+                    if (group != null && groupByte != null)
+                    {
+                        if (desc.Length == 0)
+                            continue;
+                        tagName = $"{area}_{device}_{groupKind}{group}";
+                        address = $"%{area}W{groupByte}";
+                        type = "Int";
+                        firstByte = groupByte.Value;
+                        bytes = 2;
+                    }
+                    else
+                    {
+                        int? byteHere = Int(sheet.Cell(r, byteCol));
+                        if (byteHere != null)
+                            lastByte = byteHere;
+                        int? bit = Int(sheet.Cell(r, bitCol));
+                        if (desc.Length == 0 || bit == null || lastByte == null)
+                            continue;
+                        string id = sheet.Cell(r, sideCol).Trim();
+                        Match named = RobotSignalRegex.Match(id);
+                        int? number = Int(id);
+                        string signal = named.Success ? named.Groups[1].Value.ToUpperInvariant() + named.Groups[2].Value
+                            : number != null ? bitKind + number : string.Empty;
+                        if (signal.Length == 0 || bit < 0 || bit > 7)
+                        {
+                            Warning(result, sheet.Name, r, sideCol, $"Device '{device}': signal '{id}' bit '{sheet.Cell(r, bitCol).Trim()}' not understood; not imported.");
+                            continue;
+                        }
+                        tagName = $"{area}_{device}_{signal}";
+                        address = $"%{area}{lastByte}.{bit}";
+                        type = "Bool";
+                        firstByte = lastByte.Value;
+                        bytes = 1;
+                    }
+
+                    ModuleAddressSpec? range = ranges.FirstOrDefault(a => a.IoType == area
+                        && firstByte >= a.StartAddress && firstByte + bytes <= a.StartAddress + (a.Length + 7) / 8);
+                    if (range == null)
+                    {
+                        Error(result, sheet.Name, r, descCol, $"'{tagName}' {address} is outside the I/O of '{device}'.");
+                        continue;
+                    }
+                    string where = $"{sheet.Name}!{RowRef(r)}";
+                    if (usedTags.TryGetValue(tagName, out string? firstTag))
+                    {
+                        Error(result, sheet.Name, r, sideCol, $"Tag '{tagName}' already used at {firstTag}.");
+                        continue;
+                    }
+                    if (usedAddresses.TryGetValue(address, out string? firstAddress))
+                    {
+                        Error(result, sheet.Name, r, byteCol, $"Address {address} of '{tagName}' already used at {firstAddress}.");
+                        continue;
+                    }
+                    usedTags[tagName] = where;
+                    usedAddresses[address] = where;
+                    result.Document.IoTags.Add(new IoTagSpec
+                    {
+                        Device = plcName,
+                        IoDevice = device,
+                        ModuleName = range.ModuleName,
+                        SubModuleName = range.SubModuleName,
+                        TagTable = device,
+                        Name = tagName,
+                        Type = type,
+                        Address = address,
+                        Comment = desc,
+                    });
+                    count++;
+                }
+            }
+            return count;
         }
 
         private static string Collapse(string text) => Regex.Replace(text ?? string.Empty, @"\s+", " ").Trim();

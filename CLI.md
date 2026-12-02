@@ -906,8 +906,18 @@ el converteix en la base de dades de hardware d'un projecte. Després es genera 
   nom és la cel·la de l'esquerra (`RB1`); la IP surt d'una fila `DIRECCIÓN:` seguida dels 4 octets
   (si no hi és, es dona error); el nom PN és el nom en minúscules (`rb1`). La resta (tipus,
   interfície i subxarxa) surt del kit. Els mòduls GSD són els del dispositiu de la biblioteca GSD del
-  catàleg, que és el que es copia en generar: per al S536, `DIO1`, `DIO2` i `REC` (`DIO 1024`). Les
-  adreces es posen després dels eixos, amb la mateixa adreça d'entrada i sortida.
+  catàleg, que és el que es copia en generar: per al S536, `DIO1`, `DIO2` i `REC` (`DIO 1024`). Entre
+  `DIRECCIÓN:` i el primer octet hi pot haver cel·les buides.
+  - **Adreces**: si el full té una cel·la `PROFINET` seguida d'un número (p. ex. `2738`), els mòduls
+    van seguits des d'aquest byte, amb la mateixa adreça d'entrada i sortida (`DIO1` 2738, `DIO2` 2866,
+    `REC` 2994). Si no n'hi ha, es posen després dels eixos.
+  - **Senyals**: a la fila de capçalera amb `INPUT` i `OUTPUT`, el costat `INPUT` (entrades del robot =
+    `%Q` del PLC) i el costat `OUTPUT` (sortides del robot = `%I`) tenen les columnes `GROUP`, `INT`,
+    `BYTE`, `Bit` i `DESCRIPCIÓ`. Es crea un tag per cada senyal que té descripció: els bits són
+    `Bool` (`Q_RB1_UI6`, `Q_RB1_DI17`, `I_RB1_UO2`, `I_RB1_DO33`), i els grups (fila amb
+    `GROUP` i `INT`) són `Int` al byte `INT` (`Q_RB1_GI4` `%QW…`, `I_RB1_GO20` `%IW…`). El `BYTE` només
+    cal al bit 0; els bits següents fan servir l'últim. El comentari és la descripció, i la taula és
+    el nom del robot. Una adreça fora dels mòduls, o un nom o una adreça repetits, és un error.
 - **Adreces**: l'inici de cada targeta és el del full; la longitud és la mida real del mòdul (si el
   full en diu una altra, surt com a informació). Els eixos SEW no tenen adreça al full: les dades de
   procés van des del byte 800 (`--axis-start`) i els mòduls PROFIsafe des del 500
@@ -943,16 +953,21 @@ línia per tag (`;`, `#` = comentari, la capçalera és opcional):
 
 ```
 TypeKey;Name;IoType;Offset;DataType;TagTable;Comment
-UHX65-RV60_08PD;{NAME}_in;I;0;"PD MDX90A_IN";{DEVICE}_F-I/O module;
-UHX65-RV60_FS;{NAME}_in;I;0;"F-I/O module_INPUT";{DEVICE}_F-I/O module;
+UHX65-RV60_08PD;{NAME}_IN;I;0;"PD MDX90A_IN";{DEVICE}_F-I/O module;
+UHX65-RV60_FS;{NAME}_IN;I;0;"F-I/O module_IN";{DEVICE}_F-I/O module;
 ```
 
 - `{NAME}` = nom del mòdul (`UM1_DC`, `F-UM1_DC`), `{DEVICE}` = dispositiu (`122PN`). `TagTable` buida =
   nom del dispositiu. `Offset` = byte des de l'inici I/Q del mòdul, o `byte.bit` per a un Bool.
+- **Dispositius GSD amb la I/O en submòduls** (p. ex. `DIO1`, `DIO2`, `REC` sense fila de mòdul):
+  la plantilla va al tipus del dispositiu. El mòdul capçal (`{NAME}` = nom del dispositiu) no té
+  adreça pròpia, i l'offset compta des del primer rang I/Q del dispositiu. Els robots dels kits no
+  ho fan servir: els seus tags surten del full (23e).
 - `DataType`: tipus elemental (`Bool`, `Word`...) o un **tipus PLC** entre cometes. Els tipus PLC
-  surten de `--types` (carpeta d'XML exportats de TIA, p. ex. `<P>\Program\types\PLC` d'un
-  `--extract-program`; la subcarpeta és la carpeta del tipus a TIA). Només es guarden al catàleg
-  els que fan servir les plantilles (i els que aquests fan servir); un tipus que falta és un error.
+  surten de `--types` (carpeta d'XML exportats de TIA; la subcarpeta és la carpeta del tipus a TIA).
+  Es pot donar la carpeta `<P>\Program\types` d'un `--extract-program`: el primer nivell (el nom del
+  PLC) no forma part de la carpeta del tipus. Només es guarden al catàleg els que fan servir les
+  plantilles (i els que aquests fan servir); un tipus que falta és un error.
 - Les plantilles d'un tipus es reemplacen senceres; els tipus PLC s'afegeixen o reemplacen per nom.
 - Cal **publicar** el catàleg perquè els projectes les tinguin.
 - A la base de dades del projecte els tipus van a la taula `plc_types` (esquema v4) i als CSV a la

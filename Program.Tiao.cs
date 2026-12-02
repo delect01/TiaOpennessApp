@@ -444,6 +444,18 @@ namespace TiaOpennessApp
                     return;
                 }
                 available = PlcTypeFiles.ReadFolder(typesFolder!);
+                // The "types" folder of an --extract-program has one sub-folder per PLC (types\<PLC>\<group>):
+                // the PLC name is not part of the group, or generation would create a folder with it.
+                string full = Path.GetFullPath(typesFolder!).TrimEnd('\\', '/');
+                if (string.Equals(Path.GetFileName(full), "types", StringComparison.OrdinalIgnoreCase)
+                    && File.Exists(Path.Combine(Path.GetDirectoryName(full)!, "ProgramBlocks.db")))
+                {
+                    foreach (var type in available)
+                    {
+                        int slash = type.GroupPath.IndexOf('/');
+                        type.GroupPath = slash < 0 ? string.Empty : type.GroupPath.Substring(slash + 1);
+                    }
+                }
             }
             foreach (string error in errors)
                 Console.WriteLine("ERROR: " + error);

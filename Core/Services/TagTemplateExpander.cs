@@ -39,10 +39,20 @@ namespace TiaOpennessApp.Services
             {
                 if (!byType.TryGetValue(module.TypeKey, out List<TagTemplate>? moduleTemplates))
                     continue;
+                // The module's own I/Q range; for the head of a GSD device without one (robot: the I/O is in
+                // GSD submodules DIO1, DIO2... with no module rows), the first I/Q range of the device.
+                bool isHead = (module.Slot ?? 0) == 0
+                    && string.Equals(module.ModuleName, module.Device, StringComparison.OrdinalIgnoreCase);
                 ModuleAddressSpec? Start(string ioType) => doc.ModuleAddresses.FirstOrDefault(a =>
-                    string.Equals(a.Device, module.Device, StringComparison.OrdinalIgnoreCase)
-                    && string.Equals(a.ModuleName, module.ModuleName, StringComparison.OrdinalIgnoreCase)
-                    && string.Equals(a.IoType, ioType, StringComparison.OrdinalIgnoreCase));
+                        string.Equals(a.Device, module.Device, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(a.ModuleName, module.ModuleName, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(a.IoType, ioType, StringComparison.OrdinalIgnoreCase))
+                    ?? (isHead ? doc.ModuleAddresses.FirstOrDefault(a =>
+                        string.Equals(a.Device, module.Device, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(a.IoType, ioType, StringComparison.OrdinalIgnoreCase)
+                        && !doc.Modules.Any(m => string.Equals(m.Device, a.Device, StringComparison.OrdinalIgnoreCase)
+                                                 && string.Equals(m.ModuleName, a.ModuleName, StringComparison.OrdinalIgnoreCase)))
+                       : null);
 
                 int before = outcome.Tags;
                 foreach (TagTemplate t in moduleTemplates)
@@ -77,7 +87,7 @@ namespace TiaOpennessApp.Services
                     {
                         Device = plcName,
                         IoDevice = module.Device,
-                        ModuleName = module.ModuleName,
+                        ModuleName = range.ModuleName,
                         SubModuleName = range.SubModuleName,
                         TagTable = table,
                         Name = name,
