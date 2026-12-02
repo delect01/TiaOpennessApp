@@ -933,7 +933,12 @@ el converteix en la base de dades de hardware d'un projecte. Després es genera 
   amb el `Catalog.csv` generat, o *Catalog › Import types from CSV…* a TIAO).
 - **Sortida**: sense errors, escriu els CSV (a `--csv` o a `<db>\<nom>_engineering_csv`) i la base
   de dades. `--dry-run` només informa.
-- **No s'importen encara**: els ports IO-Link (ET200eco) i els grups de potencial de l'ET200SP.
+- **Ports IO-Link (ET200eco `6ES7148-6JD00-0AB0`)**: una fila d'entrada amb rang (`I100..102`) i
+  `IO-Link <n>` a la columna M és el port `Port_<n>` del mòdul `4 IO-L`. L'inici surt del full, i la
+  longitud és la de TIA (3 bytes): si el full en diu una altra, surt com a informació. Si la fila té
+  símbol, es crea un tag `Word` al primer byte (`I_B1_M5_DC` `%IW100`), amb la descripció com a
+  comentari. Un símbol buit o amb `*` deixa l'adreça sense tag (avís). Només ports d'entrada.
+- **No s'importen encara**: els grups de potencial de l'ET200SP.
 - **A TIAO**: *Hardware › Import an electrical-engineering workbook* (*Import workbook* /
   *Check only* = `--dry-run`). Escriu a `<P>\Hardware\<P>.db` i els CSV a `<P>\Csv\`.
 

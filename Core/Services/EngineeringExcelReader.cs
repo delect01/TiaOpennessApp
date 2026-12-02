@@ -699,6 +699,13 @@ namespace TiaOpennessApp.Services
                 if (symbol.Length == 0 && plcAddress.Length == 0)
                     continue;
 
+                if (IoLinkMaster(station) is IoLinkMasterInfo master && RangeAddressRegex.IsMatch(plcAddress))
+                {
+                    if (AddIoLinkPort(station, master, r, symbol, plcAddress, comment, io, plcName, usedTags, usedAddresses, result))
+                        signalCount++;
+                    continue;
+                }
+
                 Match bit = BitAddressRegex.Match(plcAddress);
                 if (!bit.Success)
                 {
@@ -950,6 +957,122 @@ namespace TiaOpennessApp.Services
                 StartAddress = start,
                 Length = Math.Max(1, bytes) * 8,
             });
+        }
+
+        /// <summary>IO-Link master heads: built-in port module name, port count and TIA's default port size.</summary>
+        private sealed class IoLinkMasterInfo
+        {
+            public string Mlfb = string.Empty;
+            public string ModuleName = string.Empty;
+            public int Ports;
+            public int InputBytes;
+        }
+
+        private static readonly IoLinkMasterInfo[] IoLinkMasters =
+        {
+            // ET 200eco PN IO-Link Master 4 IO-L 4xM12: ports Port_1..Port_4 of "4 IO-L", 3 input bytes each.
+            new IoLinkMasterInfo { Mlfb = "6ES71486JD000AB0", ModuleName = "4 IO-L", Ports = 4, InputBytes = 3 },
+        };
+
+        private static IoLinkMasterInfo? IoLinkMaster(Station station)
+        {
+            string head = Compact(station.HeadMlfb);
+            return IoLinkMasters.FirstOrDefault(m => head.StartsWith(m.Mlfb, StringComparison.Ordinal));
+        }
+
+        private static readonly Regex IoLinkPortRegex = new Regex(@"^\s*IO-?\s*Link\s*(?:port\s*)?(\d+)\s*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+        /// <summary>
+        /// One IO-Link port row ("I100..102", column M "IO-Link 1"): the port's address from the workbook
+        /// (length = TIA's port size) and a Word tag at the first byte when the row has a symbol.
+        /// </summary>
+        private static bool AddIoLinkPort(Station station, IoLinkMasterInfo master, int r, string symbol, string plcAddress,
+            string comment, string io, string plcName, Dictionary<string, string> usedTags, Dictionary<string, string> usedAddresses, Result result)
+        {
+            Sheet sheet = station.Sheet;
+            var doc = result.Document;
+            string device = station.DeviceName;
+            Match range = RangeAddressRegex.Match(plcAddress);
+            string area = Area(range.Groups[1].Value);
+            int start = int.Parse(range.Groups[2].Value, CultureInfo.InvariantCulture);
+            int last = int.Parse(range.Groups[3].Value, CultureInfo.InvariantCulture);
+            if (Area(io) != area)
+                Error(result, sheet.Name, r, 0, $"'{symbol}': column E/S says {io} but the address is {plcAddress}.");
+            if (area != "I")
+            {
+                Error(result, sheet.Name, r, 4, $"IO-Link port {plcAddress}: only input ports are supported.");
+                return false;
+            }
+            Match portMatch = IoLinkPortRegex.Match(sheet.Cell(r, 12));
+            if (!portMatch.Success)
+            {
+                Error(result, sheet.Name, r, 12, $"IO-Link port {plcAddress}: column M must say 'IO-Link <port>' (1..{master.Ports}).");
+                return false;
+            }
+            int port = int.Parse(portMatch.Groups[1].Value, CultureInfo.InvariantCulture);
+            if (port < 1 || port > master.Ports)
+            {
+                Error(result, sheet.Name, r, 12, $"IO-Link port {port}: the master has ports 1..{master.Ports}.");
+                return false;
+            }
+            string subModule = "Port_" + port.ToString(CultureInfo.InvariantCulture);
+            if (doc.ModuleAddresses.Any(a => a.Device.Equals(device, StringComparison.OrdinalIgnoreCase)
+                                            && a.SubModuleName.Equals(subModule, StringComparison.OrdinalIgnoreCase)))
+            {
+                Error(result, sheet.Name, r, 12, $"IO-Link port {port} of '{station.Cabinet}' appears twice.");
+                return false;
+            }
+            int bytes = last - start + 1;
+            if (bytes != master.InputBytes)
+                result.Info.Add($"{station.Cabinet} IO-Link port {port}: {master.InputBytes} byte(s) (TIA port size), the workbook lists {bytes}.");
+            doc.ModuleAddresses.Add(new ModuleAddressSpec
+            {
+                Device = device,
+                ModuleName = master.ModuleName,
+                SubModuleName = subModule,
+                IoType = area,
+                StartAddress = start,
+                Length = master.InputBytes * 8,
+            });
+
+            if (symbol.Length == 0 || symbol.IndexOf('*') >= 0)
+            {
+                Warning(result, sheet.Name, r, 3, $"IO-Link port {port} ({plcAddress}): no symbol ('{symbol}'); address set, no tag.");
+                return false;
+            }
+            if (symbol.IndexOf('"') >= 0)
+            {
+                Error(result, sheet.Name, r, 3, $"Invalid symbol '{symbol}' at {plcAddress}.");
+                return false;
+            }
+            string tagName = symbol.StartsWith(area + "_", StringComparison.OrdinalIgnoreCase) ? symbol : area + "_" + symbol;
+            string address = $"%{area}W{start}";
+            string where = $"{sheet.Name}!{RowRef(r)}";
+            if (usedTags.TryGetValue(tagName, out string? firstTag))
+            {
+                Error(result, sheet.Name, r, 3, $"Tag '{tagName}' (symbol '{symbol}') already used at {firstTag}.");
+                return false;
+            }
+            if (usedAddresses.TryGetValue(address, out string? firstAddress))
+            {
+                Error(result, sheet.Name, r, 4, $"Address {address} of '{symbol}' already used at {firstAddress}.");
+                return false;
+            }
+            usedTags[tagName] = where;
+            usedAddresses[address] = where;
+            doc.IoTags.Add(new IoTagSpec
+            {
+                Device = plcName,
+                IoDevice = device,
+                ModuleName = master.ModuleName,
+                SubModuleName = subModule,
+                Name = tagName,
+                Type = "Word",
+                Address = address,
+                TagTable = device,
+                Comment = comment,
+            });
+            return true;
         }
 
         private static bool CardCovers(CardInfo card, string area, int byteNo)
