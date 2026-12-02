@@ -652,6 +652,8 @@ namespace TiaOpennessApp.Services
                         Slot = card.Number,
                         TypeKey = card.TypeKey,
                         Comment = catalog.Description(card.TypeKey),
+                        // ET 200SP: the BaseUnit sets the potential group in TIA (light = new group).
+                        BaseUnit = IsEt200Sp(station) ? TiaOrderNumber(card.BaseUnitMlfb) : null,
                     });
                 }
                 if (card.BaseUnitMlfb.Length == 0 && !card.Mlfb.StartsWith("6ES7148", StringComparison.OrdinalIgnoreCase))
@@ -831,9 +833,21 @@ namespace TiaOpennessApp.Services
         /// <summary>
         /// ET200SP: the first card must open a potential group (light BaseUnit, ...-0DA0 / D variants).
         /// </summary>
+        private static bool IsEt200Sp(Station station) =>
+            station.HeadMlfb.StartsWith("6ES7155-6", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>Order number as TIA writes it: "6ES7193-6BP00-0DA0" → "6ES7 193-6BP00-0DA0"; null if not 16 characters.</summary>
+        internal static string? TiaOrderNumber(string mlfb)
+        {
+            string c = Compact(mlfb);
+            return c.Length == 16
+                ? $"{c.Substring(0, 4)} {c.Substring(4, 3)}-{c.Substring(7, 5)}-{c.Substring(12, 4)}"
+                : null;
+        }
+
         private static void CheckPotentialGroups(Station station, List<CardInfo> cards, Result result)
         {
-            if (!station.HeadMlfb.StartsWith("6ES7155-6", StringComparison.OrdinalIgnoreCase))
+            if (!IsEt200Sp(station))
                 return;
             CardInfo? first = cards.FirstOrDefault();
             if (first != null && first.BaseUnitMlfb.Length > 0 && IsDarkBaseUnit(first.BaseUnitMlfb))

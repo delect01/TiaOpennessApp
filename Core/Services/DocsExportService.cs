@@ -147,6 +147,7 @@ namespace TiaOpennessApp.Services
                         Slot = slot,
                         TypeKey = typeKey,
                         Comment = isRoot ? "Root" : module.TypeName,
+                        BaseUnit = string.IsNullOrWhiteSpace(module.BaseUnit) ? null : module.BaseUnit,
                     });
                 }
             }

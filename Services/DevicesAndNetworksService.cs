@@ -85,6 +85,7 @@ namespace TiaOpennessApp.Services
                             TypeIdentifier = SafeTypeIdentifier(item),
                             PositionNumber = item.PositionNumber,
                             Firmware = GetFirmware(item),
+                            BaseUnit = (GetAttr(item, "BaseUnit") ?? string.Empty).Trim(),
                         });
                     }
                     else

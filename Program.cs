@@ -2292,8 +2292,11 @@ namespace TiaOpennessApp
         {
             foreach (var r in reports)
             {
-                if (r.Created)
-                    Console.WriteLine($"  [PLUG ] {r.DeviceName}·{r.ModuleName} → slot {r.Slot} ({r.TypeKey})");
+                if (r.Error != null)
+                    Console.WriteLine($"  [ERROR] {r.DeviceName}·{r.ModuleName} slot {r.Slot}: {r.Error}");
+                else if (r.Created)
+                    Console.WriteLine($"  [PLUG ] {r.DeviceName}·{r.ModuleName} → slot {r.Slot} ({r.TypeKey})" +
+                                      (string.IsNullOrEmpty(r.Message) ? string.Empty : $": {r.Message}"));
                 else if (r.Skipped)
                     Console.WriteLine($"  [SKIP ] {r.DeviceName}·{r.ModuleName} slot {r.Slot}: {r.Message ?? "no acció"}");
                 else

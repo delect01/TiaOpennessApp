@@ -67,6 +67,7 @@ namespace TiaOpennessApp.Services
                 {
                     connection.Open();
                     bool hasKitId = ProjectDatabase.GetSchemaVersion(connection) >= 3;
+                    bool hasBaseUnit = ProjectDatabase.GetSchemaVersion(connection) >= 5;
 
                     result.FileCounts.Add(new DbFileCount
                     {
@@ -92,9 +93,16 @@ namespace TiaOpennessApp.Services
                         Count = WriteFile(connection,
                             Path.Combine(resolvedOutputDir, "Modules.csv"),
                             withBom: true,
-                            header: new[] { "Device", "ModuleName", "Slot", "TypeKey", "Comment" },
-                            sql: "SELECT device, module_name, slot, type_key, comment FROM modules ORDER BY id;",
-                            map: r => new[] { Text(r, 0), Text(r, 1), Number(r, 2), Text(r, 3), Text(r, 4) }),
+                            // Schema v5+: BaseUnit column (ET 200SP BaseUnit = potential group).
+                            header: hasBaseUnit
+                                ? new[] { "Device", "ModuleName", "Slot", "TypeKey", "Comment", "BaseUnit" }
+                                : new[] { "Device", "ModuleName", "Slot", "TypeKey", "Comment" },
+                            sql: hasBaseUnit
+                                ? "SELECT device, module_name, slot, type_key, comment, base_unit FROM modules ORDER BY id;"
+                                : "SELECT device, module_name, slot, type_key, comment FROM modules ORDER BY id;",
+                            map: r => hasBaseUnit
+                                ? new[] { Text(r, 0), Text(r, 1), Number(r, 2), Text(r, 3), Text(r, 4), Text(r, 5) }
+                                : new[] { Text(r, 0), Text(r, 1), Number(r, 2), Text(r, 3), Text(r, 4) }),
                     });
 
                     result.FileCounts.Add(new DbFileCount

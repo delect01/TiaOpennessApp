@@ -344,9 +344,9 @@ namespace TiaOpennessApp.Services
             string file = Path.GetFileName(path);
 
             using (var command = CreateCommand(connection, transaction,
-                "INSERT INTO modules (device, module_name, slot, type_key, comment) VALUES (@device, @module_name, @slot, @type_key, @comment);"))
+                "INSERT INTO modules (device, module_name, slot, type_key, comment, base_unit) VALUES (@device, @module_name, @slot, @type_key, @comment, @base_unit);"))
             {
-                AddParameter(command, "@device", "@module_name", "@slot", "@type_key", "@comment");
+                AddParameter(command, "@device", "@module_name", "@slot", "@type_key", "@comment", "@base_unit");
 
                 foreach (Row row in ReadRows(path))
                 {
@@ -379,6 +379,7 @@ namespace TiaOpennessApp.Services
                     SetParameter(command, "@slot", row.GetInt("Slot"));
                     SetParameter(command, "@type_key", typeKey);
                     SetParameter(command, "@comment", row.Get("Comment"));
+                    SetParameter(command, "@base_unit", row.Get("BaseUnit"));
                     Insert(command, path, row);
                 }
             }

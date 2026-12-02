@@ -107,6 +107,7 @@ namespace TiaOpennessApp.Services
                 csv.WriteField(GenerationColumns.Slot);
                 csv.WriteField(GenerationColumns.TypeKey);
                 csv.WriteField(GenerationColumns.Comment);
+                csv.WriteField(GenerationColumns.BaseUnit);
                 csv.NextRecord();
 
                 foreach (var m in modules)
@@ -116,6 +117,7 @@ namespace TiaOpennessApp.Services
                     csv.WriteField(m.Slot);
                     csv.WriteField(m.TypeKey);
                     csv.WriteField(m.Comment);
+                    csv.WriteField(m.BaseUnit);
                     csv.NextRecord();
                 }
             }

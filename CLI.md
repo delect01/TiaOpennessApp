@@ -938,7 +938,12 @@ el converteix en la base de dades de hardware d'un projecte. Després es genera 
   longitud és la de TIA (3 bytes): si el full en diu una altra, surt com a informació. Si la fila té
   símbol, es crea un tag `Word` al primer byte (`I_B1_M5_DC` `%IW100`), amb la descripció com a
   comentari. Un símbol buit o amb `*` deixa l'adreça sense tag (avís). Només ports d'entrada.
-- **No s'importen encara**: els grups de potencial de l'ET200SP.
+- **Grups de potencial (ET200SP)**: la BaseUnit de cada targeta (`6ES7193-…` després de la
+  referència del mòdul) es guarda al mòdul (columna `BaseUnit` de `Modules.csv`, `modules.base_unit` a
+  la base de dades, esquema v5). En generar s'escriu a TIA, i TIA en dedueix el grup de potencial: una
+  BaseUnit clara (`…-0DA0`) obre un grup nou i una de fosca (`…-0BA0`) continua el de l'esquerra. La
+  primera targeta ha de tenir una BaseUnit clara (error si no). `--extract-hardware` també llegeix la
+  BaseUnit de cada mòdul de TIA.
 - **A TIAO**: *Hardware › Import an electrical-engineering workbook* (*Import workbook* /
   *Check only* = `--dry-run`). Escriu a `<P>\Hardware\<P>.db` i els CSV a `<P>\Csv\`.
 

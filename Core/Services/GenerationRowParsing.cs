@@ -84,6 +84,7 @@ namespace TiaOpennessApp.Services
                 Slot = ParseSlot(header, getter, source, row, addIssue),
                 TypeKey = GetString(header, getter, GenerationColumns.TypeKey) ?? string.Empty,
                 Comment = GetString(header, getter, GenerationColumns.Comment),
+                BaseUnit = GetString(header, getter, GenerationColumns.BaseUnit),
             };
 
             Require(spec.Device, GenerationColumns.Device, header, source, row, addIssue);

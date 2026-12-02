@@ -17,12 +17,13 @@ namespace TiaOpennessApp.Services
     ///     subnet, unique I/O tag name per PLC.
     /// v3: devices.kit_id (approved kit the device was created from; no FK, kits live in the catalog).
     /// v4: plc_types (PLC data types used by I/O tags, e.g. from catalog tag templates; SimaticML XML).
+    /// v5: modules.base_unit (ET 200SP BaseUnit order number; sets the module's potential group in TIA).
     /// module_addresses keeps a text link to the module: GSD submodules (e.g. MC120/UM1_PD) are not
     /// rows of the modules table, so a foreign key is not possible; the validator checks it instead.
     /// </remarks>
     public static class ProjectDatabase
     {
-        public const int CurrentSchemaVersion = 4;
+        public const int CurrentSchemaVersion = 5;
 
         /// <summary>Tables in dependency order (parents first).</summary>
         public static readonly string[] TableNames =
@@ -125,6 +126,8 @@ namespace TiaOpennessApp.Services
                 Step(connection, 3, MigrateV2ToV3);
             if (version < 4)
                 Step(connection, 4, MigrateV3ToV4);
+            if (version < 5)
+                Step(connection, 5, MigrateV4ToV5);
         }
 
         public static string? GetInfo(SqliteConnection connection, string key) =>
@@ -516,6 +519,10 @@ CREATE TABLE plc_types (
     group_path TEXT,
     xml        TEXT NOT NULL
 );
+";
+
+        private const string MigrateV4ToV5 = @"
+ALTER TABLE modules ADD COLUMN base_unit TEXT;
 ";
     }
 }

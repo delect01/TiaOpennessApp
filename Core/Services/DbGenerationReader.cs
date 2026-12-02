@@ -75,7 +75,10 @@ namespace TiaOpennessApp.Services
                 Query(db, "SELECT name, subnet_type FROM subnets ORDER BY rowid;", r =>
                     doc.Subnets.Add(new SubnetSpec { Name = S(r, 0), SubnetType = S(r, 1) }));
 
-                Query(db, "SELECT device, module_name, slot, type_key, comment FROM modules ORDER BY id;", r =>
+                // v5: modules.base_unit
+                bool hasBaseUnit = version >= 5;
+                Query(db, "SELECT device, module_name, slot, type_key, comment" + (hasBaseUnit ? ", base_unit" : string.Empty) +
+                          " FROM modules ORDER BY id;", r =>
                     doc.Modules.Add(new ModuleSpec
                     {
                         Device = S(r, 0),
@@ -83,6 +86,7 @@ namespace TiaOpennessApp.Services
                         Slot = I(r, 2),
                         TypeKey = S(r, 3),
                         Comment = N(r, 4),
+                        BaseUnit = hasBaseUnit ? N(r, 5) : null,
                     }));
 
                 Query(db, "SELECT device, interface_item, subnet, ip_address, subnet_mask, pn_device_name, " +

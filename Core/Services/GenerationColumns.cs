@@ -16,6 +16,7 @@ namespace TiaOpennessApp.Services
         public const string Firmware = "Firmware";
         public const string Comment = "Comment";
         public const string KitId = "KitId";
+        public const string BaseUnit = "BaseUnit"; // Modules, optional
         public const string Device = "Device";
         public const string IoDevice = "IoDevice";
         public const string ModuleName = "ModuleName";

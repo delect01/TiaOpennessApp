@@ -41,5 +41,7 @@ namespace TiaOpennessApp.Models
         public int PositionNumber { get; set; }
         /// <summary>Firmware version of the item as TIA shows it (e.g. "V4.2"); empty if it has none.</summary>
         public string Firmware { get; set; } = string.Empty;
+        /// <summary>ET 200SP BaseUnit order number ("6ES7 193-6BP00-0DA0"); empty if the item has none.</summary>
+        public string BaseUnit { get; set; } = string.Empty;
     }
 }
