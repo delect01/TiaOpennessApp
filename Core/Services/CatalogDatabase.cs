@@ -64,12 +64,10 @@ namespace TiaOpennessApp.Services
         private static void EnsureSchema(SqliteConnection connection)
         {
             int version = GetSchemaVersion(connection);
-            if (version > CurrentSchemaVersion)
-                throw new InvalidOperationException(
-                    $"Catalog database schema v{version} is newer than this application (v{CurrentSchemaVersion}).");
 
             // Never "upgrade" another kind of database (ProgramBlocks.db, a project .db...) into a catalog:
-            // their user_version numbers overlap with the catalog's.
+            // their user_version numbers overlap with the catalog's. Checked before the version, so a
+            // project .db at a higher schema version is reported as "not a catalog", not "newer".
             bool hasTypes = Convert.ToInt64(Scalar(connection,
                 "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'types';") ?? 0L, CultureInfo.InvariantCulture) > 0;
             bool hasTables = Convert.ToInt64(Scalar(connection,
@@ -78,6 +76,9 @@ namespace TiaOpennessApp.Services
                 throw new InvalidDataException(
                     $"'{connection.DataSource}' is not a catalog database (no 'types' table). " +
                     "Choose the catalog source, e.g. TIAO\\Catalog\\Catalog.db.");
+            if (version > CurrentSchemaVersion)
+                throw new InvalidOperationException(
+                    $"Catalog database schema v{version} is newer than this application (v{CurrentSchemaVersion}).");
 
             if (version < 1)
                 Step(connection, 1, SchemaV1);
