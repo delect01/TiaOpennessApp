@@ -330,8 +330,19 @@ namespace Tiao.Admin
             missing = missing.Where(m => !_plcTypes.Any(p => Same(p.Name, m))).ToList();
             if (import.Count == 0)
             {
-                _status($"No PLC data type the templates use was found in {folder.FolderName} ({available.Count} type(s) there).", true);
-                return;
+                // No template uses them yet (e.g. a new catalog): offer the whole folder, so the types can be
+                // loaded first and the templates written afterwards.
+                if (available.Count == 0)
+                {
+                    _status($"No PLC data type XML found in {folder.FolderName}.", true);
+                    return;
+                }
+                if (!Confirm($"No tag template uses the {available.Count} PLC data type(s) of this folder yet.\n\n" +
+                             "Import all of them into the catalog? ('Delete unused' removes the ones no template uses later.)",
+                        "Import PLC data types"))
+                    return;
+                import = available;
+                missing = new List<string>();
             }
             using (SqliteConnection db = CatalogDatabase.Open(_sourcePath))
                 CatalogDatabase.SaveTagTemplates(db, Array.Empty<TagTemplate>(), import);

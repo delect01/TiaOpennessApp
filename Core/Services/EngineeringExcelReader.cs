@@ -1266,6 +1266,22 @@ namespace TiaOpennessApp.Services
             }
         }
 
+        /// <summary>
+        /// The reference layout of a controller head: by its exact identifier, else the only reference
+        /// controller of the same GSDML file. The catalog may store the DAP id differently from the AML
+        /// (UHX65: "…/DAP/SEW MOVI-C CONTROLLER" in the catalog, "…/DAP/SEW MOVI-C CONTROLLER6" in the AML).
+        /// </summary>
+        internal static MoviCControllerProfile? FindControllerProfile(IDictionary<string, MoviCControllerProfile> profiles, string headIdentifier)
+        {
+            if (profiles.TryGetValue(headIdentifier, out MoviCControllerProfile? exact))
+                return exact;
+            string file = GsdAmlLibrary.GsdFile(headIdentifier);
+            List<MoviCControllerProfile> sameFile = profiles.Values
+                .Where(p => string.Equals(GsdAmlLibrary.GsdFile(p.HeadIdentifier), file, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            return sameFile.Count == 1 ? sameFile[0] : null;
+        }
+
         private static void AddController(
             string name,
             string model,
@@ -1318,7 +1334,8 @@ namespace TiaOpennessApp.Services
                 MasterIoSystemNumber = PlcIoSystemNumber,
             });
 
-            if (!options.Controllers.TryGetValue(head.Identifier, out MoviCControllerProfile? profile))
+            MoviCControllerProfile? profile = FindControllerProfile(options.Controllers, head.Identifier);
+            if (profile == null)
             {
                 Error(result, sheet, axes[0].Row, busCol,
                     $"Controller {name} ({head.TypeKey}): no reference device in the AML (needed for its slot layout and module types).");
@@ -1409,8 +1426,6 @@ namespace TiaOpennessApp.Services
             Result result)
         {
             List<KitDefinition> kits = options.Kits.Where(k => Collapse(k.Name).Length >= 6).ToList();
-            if (kits.Count == 0)
-                return;
             foreach (Sheet sheet in sheets)
             {
                 bool hasStations = Enumerable.Range(0, sheet.Rows.Length).Any(r =>
@@ -1431,6 +1446,25 @@ namespace TiaOpennessApp.Services
                             continue;
                         found = true;
                         AddKitDevice(sheet, r, c, kit, plcName, field, catalog, options, usedIps, usedTags, usedAddresses, result);
+                    }
+                }
+
+                // A sheet with a "DIRECCIÓN:" row but no kit name is a device (robot) the catalog cannot
+                // build: say so instead of leaving it out silently (e.g. a catalog rebuilt without its kits).
+                if (!found)
+                {
+                    for (int r = 0; r < sheet.Rows.Length && !found; r++)
+                    {
+                        for (int c = 0; c < sheet.Width(r) && !found; c++)
+                        {
+                            if (!sheet.Cell(r, c).Trim().ToUpperInvariant().StartsWith("DIRECCI", StringComparison.Ordinal))
+                                continue;
+                            found = true;
+                            Warning(result, sheet.Name, r, c, kits.Count == 0
+                                ? "Sheet has a \"DIRECCIÓN:\" row but the catalog has no kits: this device (robot) is NOT imported. Add its kit to the catalog."
+                                : "Sheet has a \"DIRECCIÓN:\" row but names no catalog kit: this device (robot) is NOT imported. " +
+                                  $"Catalog kits: {string.Join(", ", kits.Select(k => k.Name))}.");
+                        }
                     }
                 }
             }
