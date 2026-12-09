@@ -368,3 +368,15 @@ FodyWeavers.xsd
 # Local backups and generated export outputs
 _restore/
 /exports/
+/imports/
+/catalog/
+
+# Paquets generats per publish.bat
+dist/
+
+# Configuració local de VS Code
+.vscode/
+*.code-workspace
+
+# Clau privada del catàleg aprovat: mai al repositori
+*private-key*.json

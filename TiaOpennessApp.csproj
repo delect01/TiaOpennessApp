@@ -3,14 +3,29 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net48</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
 
+  <!-- TIA-independent code lives in Core\ (TiaOpenness.Core); don't compile it twice. -->
   <ItemGroup>
-    <Compile Remove="TiaOApp\**\*.cs" />
-    <Compile Remove="_restore\**\*.cs" />
+    <Compile Remove="Core\**" />
+    <None Remove="Core\**" />
+    <Compile Remove="Shared\**" />
+    <None Remove="Shared\**" />
+    <Page Remove="Shared\**" />
+    <Compile Remove="Tiao\**" />
+    <None Remove="Tiao\**" />
+    <Page Remove="Tiao\**" />
+    <!-- Packages built by publish.bat: they hold the .NET 10 runtime of TIAO (incl. a facade
+         mscorlib.dll) that MSBuild would otherwise pick as a reference of this net48 project. -->
+    <Compile Remove="dist\**" />
+    <None Remove="dist\**" />
+    <Content Remove="dist\**" />
+    <ProjectReference Include="Core\TiaOpenness.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -22,6 +37,10 @@
       <HintPath>C:\Program Files\Siemens\Automation\Portal V21\PublicAPI\V21\net48\Siemens.Engineering.Step7.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="Siemens.Engineering.Safety">
+      <HintPath>C:\Program Files\Siemens\Automation\Portal V21\PublicAPI\V21\net48\Siemens.Engineering.Safety.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="Siemens.Engineering.WinCC">
       <HintPath>C:\Program Files\Siemens\Automation\Portal V21\PublicAPI\V21\net48\Siemens.Engineering.WinCC.dll</HintPath>
       <Private>false</Private>
@@ -31,6 +50,7 @@
   <ItemGroup>
     <PackageReference Include="ClosedXML" Version="0.105.1" />
     <PackageReference Include="CsvHelper" Version="33.1.0" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
     <PackageReference Include="Microsoft.Extensions.Configuration" Version="8.0.0" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="8.0.0" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="8.0.0" />
@@ -39,9 +59,6 @@
 
   <ItemGroup>
     <None Update="appsettings.json">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-    <None Update="catalog\Catalog.csv">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <None Include="ROADMAP.md" />

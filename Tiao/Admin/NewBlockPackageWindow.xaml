@@ -1,0 +1,81 @@
+<Window x:Class="Tiao.Admin.NewBlockPackageWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="New block package" Height="720" Width="1050" WindowStartupLocation="CenterOwner" ResizeMode="CanResizeWithGrip">
+    <Grid Margin="10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" TextWrapping="Wrap" Margin="0,0,0,6"
+                   Text="Choose the root blocks of a project's program (extracted with Program › Extract). The FBs, FCs and PLC data types they need are added automatically; tick the global DBs and tag tables that belong in the package (a tag table is included whole). Instance DBs are created when the program is generated." />
+
+        <DockPanel Grid.Row="1" Margin="0,0,0,6">
+            <TextBlock Text="Program" VerticalAlignment="Center" Margin="0,0,6,0" />
+            <ComboBox x:Name="ProjectBox" Width="220" SelectionChanged="ProjectBox_SelectionChanged" Margin="0,0,6,0" />
+            <Button Content="ProgramBlocks.db…" Click="BrowseProgram_Click" />
+            <TextBlock Text="PLC" VerticalAlignment="Center" Margin="12,0,6,0" />
+            <ComboBox x:Name="PlcBox" Width="140" SelectionChanged="PlcBox_SelectionChanged" />
+            <TextBlock x:Name="ProgramText" VerticalAlignment="Center" Margin="12,0,0,0" Style="{StaticResource SecondaryText}" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="380" />
+                <ColumnDefinition Width="8" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <DockPanel Grid.Column="0">
+                <TextBlock DockPanel.Dock="Top" Text="Root blocks (Ctrl+click for several)" Style="{StaticResource SectionHeader}" Margin="0,0,0,4" />
+                <TextBox DockPanel.Dock="Top" x:Name="FilterBox" TextChanged="FilterBox_TextChanged" ToolTip="Filter by name or folder" Margin="0,0,0,4" />
+                <ListBox x:Name="BlockList" SelectionMode="Extended" DisplayMemberPath="Display" SelectionChanged="BlockList_SelectionChanged" />
+            </DockPanel>
+
+            <DockPanel Grid.Column="2">
+                <TextBlock DockPanel.Dock="Top" Text="Global DBs and tag tables used by the package (ticked = included)" Style="{StaticResource SectionHeader}" Margin="0,0,0,4" />
+                <ListBox DockPanel.Dock="Top" x:Name="DbList" MaxHeight="130" Margin="0,0,0,6">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <!-- TextBlock content: a plain string would turn '_' into an access key -->
+                            <CheckBox IsChecked="{Binding Included}" Click="DbCheck_Click">
+                                <TextBlock Text="{Binding Display}" />
+                            </CheckBox>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock DockPanel.Dock="Top" Text="Package preview" Style="{StaticResource SectionHeader}" Margin="0,0,0,4" />
+                <TextBox x:Name="PreviewBox" Style="{StaticResource CodeBox}" TextWrapping="NoWrap"
+                         HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" />
+            </DockPanel>
+        </Grid>
+
+        <Grid Grid.Row="3" Margin="0,8,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="90" /><ColumnDefinition Width="*" />
+                <ColumnDefinition Width="16" />
+                <ColumnDefinition Width="70" /><ColumnDefinition Width="120" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition /><RowDefinition /><RowDefinition />
+            </Grid.RowDefinitions>
+            <TextBlock Text="Package id" VerticalAlignment="Center" />
+            <TextBox Grid.Column="1" x:Name="IdBox" ToolTip="Letters, digits, '_', '-' or '.'" />
+            <TextBlock Grid.Column="3" Text="Version" VerticalAlignment="Center" />
+            <TextBox Grid.Column="4" x:Name="VersionBox" Text="1.0" />
+            <TextBlock Grid.Row="1" Text="Name" VerticalAlignment="Center" />
+            <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="4" x:Name="NameBox" />
+            <TextBlock Grid.Row="2" Text="Description" VerticalAlignment="Center" />
+            <TextBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="4" x:Name="DescriptionBox" />
+        </Grid>
+
+        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
+            <Button x:Name="CreateButton" Content="Save package" Click="Create_Click" IsDefault="True" Style="{StaticResource PrimaryButton}" IsEnabled="False" />
+            <Button Content="Cancel" IsCancel="True" Margin="0" />
+        </StackPanel>
+    </Grid>
+</Window>

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Siemens.Engineering;
 using Siemens.Engineering.HW;
@@ -49,13 +50,15 @@ namespace TiaOpennessApp.Services
                                 break;
                         }
 
+                        IoSystem? masterIoSystem = GetMasterIoSystem(netIf);
                         info.Interfaces.Add(new NetworkInterfaceInfo
                         {
                             InterfaceName = item.Name,
                             InterfaceType = node?.NodeType.ToString() ?? GetInterfaceTypeName(item),
                             IpAddress = GetItemIp(item, netIf, node),
                             Subnet = node?.ConnectedSubnet?.Name ?? "Not connected",
-                            MasterIoSystem = GetMasterIoSystem(item, node) ?? string.Empty,
+                            MasterIoSystem = SafeIoSystemName(masterIoSystem) ?? string.Empty,
+                            MasterIoSystemNumber = SafeIoSystemNumber(masterIoSystem),
                             SubnetMask = GetItemSubnetMask(item, netIf, node),
                             PnDeviceName = GetPnDeviceName(item, netIf, node),
                         });
@@ -81,6 +84,34 @@ namespace TiaOpennessApp.Services
                             OrderNumber = orderNumber ?? string.Empty,
                             TypeIdentifier = SafeTypeIdentifier(item),
                             PositionNumber = item.PositionNumber,
+                            Firmware = GetFirmware(item),
+                            BaseUnit = (GetAttr(item, "BaseUnit") ?? string.Empty).Trim(),
+                        });
+                    }
+                    else
+                    {
+                        info.ItemsWithoutOrderNumber.Add($"{item.Name} [{SafeTypeIdentifier(item)}]");
+                    }
+                }
+
+                // GSD stations whose items have no order number at all (old GSDML V1.0 such as the SEW
+                // DFE12B, the MOVI-C UHX25...): identify the station by its head (DAP) item and its GSD
+                // type identifier, so it is not left out. Stations with any order number keep the
+                // usual identification.
+                if (info.Modules.Count == 0)
+                {
+                    DeviceItem? dap = EnumerateItems(device).FirstOrDefault(i => IsGsdHead(SafeTypeIdentifier(i)));
+                    if (dap != null)
+                    {
+                        string identifier = SafeTypeIdentifier(dap);
+                        info.Modules.Add(new NetworkModuleInfo
+                        {
+                            Name = dap.Name,
+                            TypeName = GsdHeadTypeName(GetTypeName(dap), identifier),
+                            OrderNumber = string.Empty,
+                            TypeIdentifier = identifier,
+                            PositionNumber = dap.PositionNumber,
+                            Firmware = GetFirmware(dap),
                         });
                     }
                 }
@@ -130,7 +161,7 @@ namespace TiaOpennessApp.Services
                     string conn = lastLine ? "└── " : "├── ";
                     string master = string.IsNullOrEmpty(iface.MasterIoSystem)
                         ? string.Empty
-                        : $"  Master: {iface.MasterIoSystem}";
+                        : $"  Master: {iface.MasterIoSystem}" + (iface.MasterIoSystemNumber.HasValue ? $" ({iface.MasterIoSystemNumber})" : string.Empty);
                     Console.WriteLine($"{dIndent}{conn}{iface.InterfaceName} ({iface.InterfaceType})  {iface.IpAddress}  @ {iface.Subnet}{master}");
                 }
 
@@ -351,22 +382,92 @@ namespace TiaOpennessApp.Services
             return string.Empty;
         }
 
-        private static string? GetMasterIoSystem(DeviceItem item, Node? node)
+        /// <summary>
+        /// Nom de l'IO system de la interfície: el que és seu si és controlador,
+        /// o al qual està connectada si és IO device. Null si no en té cap.
+        /// (El nom determina la constant de sistema "Local~&lt;IO system&gt;".)
+        /// </summary>
+        private static IoSystem? GetMasterIoSystem(NetworkInterface netIf)
         {
             try
             {
-                object? ioSystem = (item as IEngineeringObject)?.GetAttribute("IOSystem");
-                if (ioSystem is IEngineeringObject io)
-                    return io.GetAttribute("Name") as string;
+                foreach (IoController controller in netIf.IoControllers)
+                {
+                    if (controller.IoSystem != null)
+                        return controller.IoSystem;
+                }
             }
             catch { }
-            return node?.ConnectedSubnet?.Name;
+
+            try
+            {
+                foreach (IoConnector connector in netIf.IoConnectors)
+                {
+                    if (connector.ConnectedToIoSystem != null)
+                        return connector.ConnectedToIoSystem;
+                }
+            }
+            catch { }
+
+            return null;
+        }
+
+        private static string? SafeIoSystemName(IoSystem? ioSystem)
+        {
+            try { return ioSystem?.Name; }
+            catch { return null; }
+        }
+
+        private static int? SafeIoSystemNumber(IoSystem? ioSystem)
+        {
+            try { return ioSystem?.Number; }
+            catch { return null; }
         }
 
         private static string? GetTypeName(object obj)
         {
             try { return (obj as IEngineeringObject)?.GetAttribute("TypeName") as string; }
             catch { return null; }
+        }
+
+        /// <summary>Firmware version attribute of a device item ("FirmwareVersion", or "Firmware"); empty if none.</summary>
+        private static string GetFirmware(DeviceItem item) =>
+            (GetAttr(item, "FirmwareVersion") ?? GetAttr(item, "Firmware") ?? string.Empty).Trim();
+
+        /// <summary>Head (DAP) item of a GSD station: "GSD:&lt;file&gt;.XML/DAP/&lt;id&gt;".</summary>
+        internal static bool IsGsdHead(string typeIdentifier) =>
+            typeIdentifier.StartsWith("GSD:", StringComparison.OrdinalIgnoreCase)
+            && typeIdentifier.IndexOf("/DAP/", StringComparison.OrdinalIgnoreCase) > 0;
+
+        /// <summary>
+        /// The TIA type name of the head, unless it is missing or only the generic DAP id ("DIM 1"),
+        /// which different products share: then a name built from the GSD file.
+        /// </summary>
+        internal static string GsdHeadTypeName(string? typeName, string typeIdentifier)
+        {
+            string dapId = typeIdentifier.Substring(typeIdentifier.LastIndexOf('/') + 1).Trim();
+            string name = (typeName ?? string.Empty).Trim();
+            return name.Length == 0 || name.Equals(dapId, StringComparison.OrdinalIgnoreCase) ? GsdTypeName(typeIdentifier) : name;
+        }
+
+        /// <summary>
+        /// Type name for a GSD head without one: "GSD:GSDML-V1.0-SEW-DFE12B-20050318.XML/DAP/DIM 1" →
+        /// "SEW-DFE12B DIM 1" (manufacturer/product part of the file name plus the DAP id).
+        /// </summary>
+        internal static string GsdTypeName(string typeIdentifier)
+        {
+            string body = typeIdentifier.Substring(4);
+            string[] parts = body.Split('/');
+            string file = Path.GetFileNameWithoutExtension(parts[0]);
+            var words = file.Split('-').ToList();
+            if (words.Count > 0 && words[0].Equals("GSDML", StringComparison.OrdinalIgnoreCase))
+                words.RemoveAt(0);
+            if (words.Count > 0 && words[0].StartsWith("V", StringComparison.OrdinalIgnoreCase) && words[0].Skip(1).All(c => char.IsDigit(c) || c == '.'))
+                words.RemoveAt(0);
+            while (words.Count > 1 && words[words.Count - 1].All(char.IsDigit))
+                words.RemoveAt(words.Count - 1); // dates / times
+            string dap = parts.Length > 2 ? parts[parts.Length - 1] : string.Empty;
+            return (string.Join("-", words) + " " + dap).Trim();
         }
 
         private static string SafeTypeIdentifier(DeviceItem item)

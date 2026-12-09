@@ -314,8 +314,8 @@ namespace TiaOpennessApp.Services
                             }
 
                             int start = SafeNumber(address.StartAddress);
-                            int length = SafeNumber(address.Length);
-                            if (length <= 0)
+                            int lengthBits = SafeNumber(address.Length); // Address.Length is in bits
+                            if (lengthBits <= 0)
                                 continue;
 
                             ranges.Add(new AddressRange
@@ -325,7 +325,7 @@ namespace TiaOpennessApp.Services
                                 Depth = depth,
                                 Area = area,
                                 Start = start,
-                                End = start + length,
+                                End = start + (lengthBits + 7) / 8,
                             });
                         }
                     }

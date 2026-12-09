@@ -134,8 +134,57 @@ namespace TiaOpennessApp.Services
 
                 results.Add(report);
             }
+
+            ApplyBaseUnits(doc, results);
             return results;
         }
+
+        /// <summary>
+        /// ET 200SP: writes each module's BaseUnit (after every module is plugged). TIA derives the
+        /// potential group from it: a light BaseUnit opens a new group, a dark one continues the left one.
+        /// </summary>
+        private void ApplyBaseUnits(GenerationDocument doc, List<ModuleGenerationItemReport> results)
+        {
+            foreach (ModuleSpec module in doc.Modules.Where(m => !string.IsNullOrWhiteSpace(m.BaseUnit)))
+            {
+                ModuleGenerationItemReport? report = results.FirstOrDefault(r =>
+                    r.DeviceName.Equals(module.Device, StringComparison.OrdinalIgnoreCase)
+                    && r.ModuleName.Equals(module.ModuleName, StringComparison.OrdinalIgnoreCase));
+                if (report == null || report.Error != null)
+                    continue;
+                try
+                {
+                    Device? device = DevicesAndNetworksService.FindDeviceByName(_project, module.Device);
+                    DeviceItem? item = device == null ? null : FindItemByName(device, module.ModuleName);
+                    if (item == null)
+                    {
+                        report.Error = $"BaseUnit {module.BaseUnit}: mòdul no trobat.";
+                        continue;
+                    }
+                    if (item.GetAttributeInfos().All(a => a.Name != "BaseUnit"))
+                    {
+                        report.Message = Append(report.Message, $"BaseUnit {module.BaseUnit} ignorada (el mòdul no en té)");
+                        continue;
+                    }
+                    string current = item.GetAttribute("BaseUnit") as string ?? string.Empty;
+                    if (SameOrderNumber(current, module.BaseUnit!))
+                        continue;
+                    item.SetAttribute("BaseUnit", module.BaseUnit!.Trim());
+                    report.Message = Append(report.Message, $"BaseUnit {module.BaseUnit} (grup de potencial {item.GetAttribute("PotentialGroup")})");
+                }
+                catch (Exception ex)
+                {
+                    report.Error = $"BaseUnit {module.BaseUnit}: {ex.Message}";
+                }
+            }
+        }
+
+        private static bool SameOrderNumber(string a, string b) =>
+            string.Equals(new string(a.Where(char.IsLetterOrDigit).ToArray()), new string(b.Where(char.IsLetterOrDigit).ToArray()),
+                StringComparison.OrdinalIgnoreCase);
+
+        private static string Append(string? message, string text) =>
+            string.IsNullOrEmpty(message) ? text : message + "; " + text;
 
         public void PrintPlugDiagnostics(Project project, string deviceName, string rootItemName, IReadOnlyList<string> identifiers)
         {

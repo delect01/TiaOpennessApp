@@ -1,0 +1,73 @@
+<Window x:Class="Tiao.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="TIAO Engineering" Height="820" Width="1240" MinHeight="560" MinWidth="900">
+    <DockPanel>
+        <!-- Header: current project -->
+        <Border DockPanel.Dock="Top" Style="{StaticResource CommandBar}">
+            <DockPanel>
+                <TextBlock Text="TIAO Engineering" Style="{StaticResource TitleText}" VerticalAlignment="Center" Margin="0,0,24,0" />
+                <TextBlock Text="Project" Style="{StaticResource FieldLabel}" />
+                <ComboBox x:Name="ProjectBox" Width="260" SelectionChanged="ProjectBox_SelectionChanged" />
+                <Button Content="↻" ToolTip="Refresh the project list" Click="RefreshProjects_Click" Margin="6,0,0,0" />
+                <TextBlock x:Name="ModeText" DockPanel.Dock="Right" VerticalAlignment="Center" Style="{StaticResource SecondaryText}" />
+                <TextBlock x:Name="RootText" VerticalAlignment="Center" Margin="16,0" Style="{StaticResource SecondaryText}" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+        </Border>
+
+        <Border DockPanel.Dock="Bottom" Style="{StaticResource StatusBar}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" x:Name="ShowLogButton" Content="Show log" Click="ShowLog_Click"
+                        Visibility="Collapsed" Margin="6,0,0,0" Padding="8,2" />
+                <TextBlock x:Name="StatusText" TextWrapping="Wrap" VerticalAlignment="Center" />
+            </DockPanel>
+        </Border>
+
+        <!-- Navigation -->
+        <Border DockPanel.Dock="Left" Width="190" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,1,0">
+            <ListBox x:Name="NavList" BorderThickness="0" Padding="4,8" SelectionChanged="NavList_SelectionChanged">
+                <ListBoxItem Tag="projects" Content="Projects" />
+                <ListBoxItem Tag="editor" Content="Editor" />
+                <ListBoxItem Tag="hardware" Content="Hardware" />
+                <ListBoxItem Tag="program" Content="Program" />
+                <ListBoxItem Tag="catalog" Content="Catalog" />
+                <ListBoxItem Tag="catalogtypes" Content="Types from TIA" />
+                <ListBoxItem Tag="conversions" Content="CSV conversions" />
+                <ListBoxItem Tag="settings" Content="Settings" />
+            </ListBox>
+        </Border>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" MinHeight="200" />
+                <RowDefinition x:Name="SplitterRow" Height="6" />
+                <RowDefinition x:Name="LogRow" Height="200" MinHeight="80" />
+            </Grid.RowDefinitions>
+
+            <!-- Form pages scroll; full pages (editor, catalog admin) manage their own layout -->
+            <ScrollViewer Grid.Row="0" x:Name="PageScroller" VerticalScrollBarVisibility="Auto" Padding="16,12">
+                <ContentControl x:Name="PageHost" />
+            </ScrollViewer>
+            <ContentControl Grid.Row="0" x:Name="FullPageHost" Visibility="Collapsed" />
+
+            <GridSplitter Grid.Row="1" x:Name="LogSplitter" HorizontalAlignment="Stretch" ResizeDirection="Rows" />
+
+            <!-- Engine log -->
+            <DockPanel Grid.Row="2" x:Name="LogPanel" Margin="8,0,8,8">
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button x:Name="CancelButton" Content="Stop" Click="Cancel_Click" IsEnabled="False"
+                                ToolTip="Stops the engine and the TIA Portal instance it started" />
+                        <Button Content="Copy" Click="CopyLog_Click" />
+                        <Button Content="Save…" Click="SaveLog_Click" />
+                        <Button Content="Clear" Click="ClearLog_Click" />
+                        <Button Content="Hide" Click="HideLog_Click" Margin="0" />
+                    </StackPanel>
+                    <TextBlock x:Name="LogHeader" Text="Log" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </DockPanel>
+                <TextBox x:Name="LogBox" Style="{StaticResource CodeBox}" TextWrapping="NoWrap"
+                         VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Margin="0" />
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</Window>

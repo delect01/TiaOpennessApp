@@ -1,0 +1,60 @@
+<Window x:Class="Tiao.Pages.AddBlockPackageWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Add block package" Height="680" Width="1050" WindowStartupLocation="CenterOwner" ResizeMode="CanResizeWithGrip">
+    <Grid Margin="10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" x:Name="CatalogText" TextWrapping="Wrap" Margin="0,0,0,8" Style="{StaticResource SecondaryText}" />
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="330" />
+                <ColumnDefinition Width="8" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <DockPanel Grid.Column="0">
+                <TextBlock DockPanel.Dock="Top" Text="Approved block packages" Style="{StaticResource SectionHeader}" Margin="0,0,0,4" />
+                <TextBlock DockPanel.Dock="Bottom" x:Name="DescriptionText" TextWrapping="Wrap" Margin="0,6,0,0" />
+                <ListBox x:Name="PackageList" SelectionChanged="PackageList_SelectionChanged" />
+            </DockPanel>
+
+            <DockPanel Grid.Column="2">
+                <TextBlock DockPanel.Dock="Top" Text="What changes in the program" Style="{StaticResource SectionHeader}" Margin="0,0,0,4" />
+                <TextBox x:Name="PreviewBox" Style="{StaticResource CodeBox}" TextWrapping="NoWrap"
+                         HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" />
+            </DockPanel>
+        </Grid>
+
+        <Grid Grid.Row="2" Margin="0,8,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="90" /><ColumnDefinition Width="200" />
+                <ColumnDefinition Width="16" />
+                <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition /><RowDefinition />
+            </Grid.RowDefinitions>
+            <TextBlock Text="PLC" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" x:Name="PlcBox" IsEditable="True" LostFocus="Option_Changed" SelectionChanged="Option_Changed"
+                      ToolTip="PLC of the program the blocks are added to" />
+            <TextBlock Grid.Column="3" Text="Folder" VerticalAlignment="Center" Margin="0,0,6,0" />
+            <TextBox Grid.Column="4" x:Name="GroupBox" LostFocus="Option_Changed"
+                     ToolTip="Optional block folder for new blocks, e.g. LIBRARIES/DRIVES (their folders from the package go below it)" />
+            <CheckBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="4" x:Name="ReplaceCheck" Margin="0,6,0,0" Click="Option_Changed">
+                <TextBlock Text="Replace blocks of the program that have the same name and different code" />
+            </CheckBox>
+        </Grid>
+
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
+            <Button x:Name="AddButton" Content="Add to program" Click="Add_Click" IsDefault="True" Style="{StaticResource PrimaryButton}" IsEnabled="False" />
+            <Button Content="Cancel" IsCancel="True" Margin="0" />
+        </StackPanel>
+    </Grid>
+</Window>
