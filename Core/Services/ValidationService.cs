@@ -183,7 +183,8 @@ namespace TiaOpennessApp.Services
                     continue;
                 }
                 if (!moduleKeys.Contains(addr.Device + "\u0001" + addr.ModuleName)
-                    && !IsGsdDevice(addrDeviceTypeKey))
+                    && !IsGsdDevice(addrDeviceTypeKey)
+                    && !IsBuiltInIoLinkPorts(addrDeviceTypeKey, addr.ModuleName))
                     Warning("ModuleAddresses", addr.Device + " / " + addr.ModuleName,
                         $"Mòdul no present a Modules.csv ('{addr.ModuleName}').");
                 if (addr.IoType != "I" && addr.IoType != "Q")
@@ -384,6 +385,19 @@ namespace TiaOpennessApp.Services
             return _catalog.FirstOrDefault(e =>
                 e.TypeKey.Equals(typeKey, StringComparison.OrdinalIgnoreCase)
                 && e.TiaVersion == CatalogService.DefaultTiaVersion);
+        }
+
+        /// <summary>
+        /// The ports of an IO-Link master head (ET 200eco PN 6ES7148-6JD00-0AB0, module "4 IO-L") are built into
+        /// the head: TIA creates them with the device, so they are not rows in Modules.csv.
+        /// </summary>
+        private bool IsBuiltInIoLinkPorts(string deviceTypeKey, string moduleName)
+        {
+            if (!string.Equals(moduleName, "4 IO-L", StringComparison.OrdinalIgnoreCase) || string.IsNullOrEmpty(deviceTypeKey))
+                return false;
+            CatalogEntry? head = _catalog.FirstOrDefault(e => e.TypeKey.Equals(deviceTypeKey, StringComparison.OrdinalIgnoreCase));
+            string mlfb = System.Text.RegularExpressions.Regex.Replace(head?.Mlfb ?? string.Empty, "[^A-Za-z0-9]", string.Empty).ToUpperInvariant();
+            return mlfb.StartsWith("6ES71486JD000AB0", StringComparison.Ordinal);
         }
 
         private bool IsGsdDevice(string deviceTypeKey)
