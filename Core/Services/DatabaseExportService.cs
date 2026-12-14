@@ -20,16 +20,6 @@ namespace TiaOpennessApp.Services
             get { return AppPaths.DatabasePath; }
         }
 
-        public string DefaultOutputDir
-        {
-            get { return ResolveOutputDirectory(); }
-        }
-
-        public string DefaultCatalogPath
-        {
-            get { return ResolveCatalogPath(DefaultOutputDir); }
-        }
-
         public DbExportResult ExportToCsv(string? dbPath = null, string? outputDir = null, string? catalogPath = null)
         {
             var stopwatch = Stopwatch.StartNew();
@@ -38,11 +28,22 @@ namespace TiaOpennessApp.Services
             string resolvedDbPath = string.IsNullOrWhiteSpace(dbPath) ? DefaultDbPath : dbPath!;
             resolvedDbPath = Path.GetFullPath(resolvedDbPath);
 
-            string resolvedOutputDir = string.IsNullOrWhiteSpace(outputDir) ? DefaultOutputDir : outputDir!;
-            resolvedOutputDir = Path.GetFullPath(resolvedOutputDir);
+            if (string.IsNullOrWhiteSpace(outputDir))
+            {
+                result.Errors.Add("Output folder is required (there is no default folder).");
+                result.Elapsed = stopwatch.Elapsed;
+                return result;
+            }
+            string resolvedOutputDir = Path.GetFullPath(outputDir!);
 
-            string resolvedCatalogPath = string.IsNullOrWhiteSpace(catalogPath) ? ResolveCatalogPath(resolvedOutputDir) : catalogPath!;
-            resolvedCatalogPath = Path.GetFullPath(resolvedCatalogPath);
+            string? catalogFile = string.IsNullOrWhiteSpace(catalogPath) ? ResolveCatalogPath(resolvedOutputDir) : catalogPath;
+            if (catalogFile == null)
+            {
+                result.Errors.Add("Catalog CSV is required: give its path, or an output folder inside a folder that has catalog\\.");
+                result.Elapsed = stopwatch.Elapsed;
+                return result;
+            }
+            string resolvedCatalogPath = Path.GetFullPath(catalogFile);
 
             result.DbPath = resolvedDbPath;
             result.OutputDir = resolvedOutputDir;
@@ -281,18 +282,11 @@ namespace TiaOpennessApp.Services
                 : reader.GetInt64(index).ToString(CultureInfo.InvariantCulture);
         }
 
-        private static string ResolveOutputDirectory()
-        {
-            return AppPaths.ExportsDir;
-        }
-
-        private static string ResolveCatalogPath(string outputDir)
+        /// <summary>catalog\Catalog.csv next to the output folder's parent, or null when there is none.</summary>
+        private static string? ResolveCatalogPath(string outputDir)
         {
             string? parent = SafeParent(outputDir);
-            if (parent != null)
-                return Path.Combine(parent, "catalog", CatalogFileName);
-
-            return CatalogLocator.DefaultPath;
+            return parent != null ? Path.Combine(parent, "catalog", CatalogFileName) : null;
         }
 
         private static string? SafeParent(string path)

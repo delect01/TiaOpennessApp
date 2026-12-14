@@ -98,7 +98,7 @@ TiaOpennessApp --gen-catalog-from-export <exportJson> [catalogCsv]
 | Argument | Descripció |
 |----------|------------|
 | `<exportJson>` | Fitxer JSON amb la llista de `NetworkDeviceInfo` |
-| `[catalogCsv]` | Catàleg destí. Per defecte: valor de `Import:CatalogPath` o `bin/catalog/Catalog.csv` |
+| `[catalogCsv]` | Catàleg destí. Obligatori si no hi ha `Import:CatalogPath` a appsettings.json |
 
 **Sortida**: missatge amb el nombre d'entrades existents, candidates i afegides.
 
@@ -118,7 +118,7 @@ TiaOpennessApp --generate-template <outXlsx> [docsDir] [catalogCsv]
 |----------|------------|
 | `<outXlsx>` | Ruta del fitxer XLSX de sortida |
 | `[docsDir]` | Directori amb els CSV (`Devices.csv`, `Modules.csv`, `Subnets.csv`, `Interfaces.csv`, `IoTags.csv`, `ModuleAddresses.csv`). Per defecte: `Import:DocsPath` |
-| `[catalogCsv]` | Catàleg font. Per defecte: `Import:CatalogPath` o `bin/catalog/Catalog.csv` |
+| `[catalogCsv]` | Catàleg font. Obligatori si no hi ha `Import:CatalogPath` a appsettings.json |
 
 **Nota**: si el parseig CSV té errors, no es genera la plantilla. `IoTags.csv` i
 `ModuleAddresses.csv` són opcionals (si no existeixen surten avisos i les
@@ -139,7 +139,7 @@ TiaOpennessApp --csv-to-xlsx <docsDir> <outXlsx> [catalogCsv]
 |----------|------------|
 | `<docsDir>` | Directori amb els fitxers CSV (es busquen els 4 noms fixos) |
 | `<outXlsx>` | Ruta del XLSX de sortida |
-| `[catalogCsv]` | Catàleg. Per defecte: `Import:CatalogPath` o `bin/catalog/Catalog.csv` |
+| `[catalogCsv]` | Catàleg. Obligatori si no hi ha `Import:CatalogPath` a appsettings.json |
 
 **Nota**: si el parseig CSV té errors, no es genera el XLSX.
 
@@ -196,7 +196,7 @@ TiaOpennessApp --validate-docs <docsDir> [catalogCsv] [projectFolder]
 | Argument | Descripció |
 |----------|------------|
 | `<docsDir>` | Directori amb els CSV |
-| `[catalogCsv]` | Catàleg. Per defecte: `Import:CatalogPath` o `bin/catalog/Catalog.csv` |
+| `[catalogCsv]` | Catàleg. Obligatori si no hi ha `Import:CatalogPath` a appsettings.json |
 | `[projectFolder]` | Carpetes de destinació del projecte a validar (opcional) |
 
 **Sortida**: seccions `PLANNED OPERATIONS` i `VALIDATION REPORT`, i un
@@ -218,7 +218,7 @@ TiaOpennessApp --generate-project <docsDir> [catalogCsv] [targetDirectory] [proj
 | Argument | Descripció |
 |----------|------------|
 | `<docsDir>` | Directori amb els CSV |
-| `[catalogCsv]` | Catàleg. Per defecte: `Import:CatalogPath` o `bin/catalog/Catalog.csv` |
+| `[catalogCsv]` | Catàleg. Obligatori si no hi ha `Import:CatalogPath` a appsettings.json |
 | `[targetDirectory]` | Directori destí del projecte. Per defecte: `TiaPortal:NewProjectPath` |
 | `[projectName]` | Nom del projecte. Per defecte: `TiaPortal:NewProjectName` |
 | `[goldenAml]` | Fitxer CAx/AML "golden" (export del projecte sencer). Si el catàleg té entrades GSD (`Identifier` comença per `GSD:`), s'importa amb `RetainTiaDevice` i es conserven només els dispositius del document (s'esborren la resta) abans de generar la resta del projecte. Sense aquest fitxer, els dispositius GSD es crearien amb `CreateWithItem` (error de llicència `gsdml`). |
@@ -279,7 +279,7 @@ TiaOpennessApp --plug-diagnose <projectPath> [catalogCsv]
 | Argument | Descripció |
 |----------|------------|
 | `<projectPath>` | Ruta al projecte `.ap21` |
-| `[catalogCsv]` | Catàleg. Per defecte: `Import:CatalogPath` o `bin/catalog/Catalog.csv` |
+| `[catalogCsv]` | Catàleg. Obligatori si no hi ha `Import:CatalogPath` a appsettings.json |
 
 **Nota**: els identificadors amb `Identifier` no buit del catàleg s'usen com a
 referència de plug.
@@ -300,7 +300,7 @@ TiaOpennessApp --export-docs <projectPath|exportJson> [outDocsDir] [catalogCsv]
 | Argument | Descripció |
 |----------|------------|
 | `<projectPath\|exportJson>` | Projecte `.ap21` o bé un JSON amb la llista de `NetworkDeviceInfo` |
-| `[outDocsDir]` | Directori de sortida. Per defecte: `Export:DocsPath` (`exports`) |
+| `[outDocsDir]` | Directori de sortida. Obligatori si no hi ha `Export:DocsPath` a appsettings.json |
 | `[catalogCsv]` | Catàleg per resoldre `TypeKey`. Per defecte: `Import:CatalogPath` |
 
 ### Regles de generació
@@ -430,7 +430,7 @@ TiaOpennessApp --import-db [dbPath] [importsDir]
 | Argument | Descripció |
 |----------|------------|
 | `[dbPath]` | Fitxer SQLite de sortida. Per defecte: `<directori del .exe>\tia_topology.db` |
-| `[importsDir]` | Directori amb `Devices.csv`, `Modules.csv`, `Subnets.csv`, `Interfaces.csv`, `ModuleAddresses.csv` i `IoTags.csv`. Per defecte: es busca `imports` pujant des del directori del .exe |
+| `[importsDir]` | Directori amb `Devices.csv`, `Modules.csv`, `Subnets.csv`, `Interfaces.csv`, `ModuleAddresses.csv` i `IoTags.csv`. Obligatori si no hi ha `Import:DocsPath` a appsettings.json |
 
 El catàleg es resol a `<pare de importsDir>\catalog\Catalog.csv` o, si no hi és,
 a `<directori del .exe>\catalog\Catalog.csv`.
@@ -474,8 +474,8 @@ TiaOpennessApp --db-to-csv [dbPath] [outDocsDir] [catalogCsv]
 | Argument | Descripció |
 |----------|------------|
 | `[dbPath]` | Fitxer SQLite d'origen. Per defecte: `<directori del .exe>\tia_topology.db` |
-| `[outDocsDir]` | Directori dels 6 CSV. Per defecte: `Export:DocsPath` (`exports`) |
-| `[catalogCsv]` | Catàleg de sortida. Per defecte: `Export:CatalogPath` (`catalog\Catalog.csv`) |
+| `[outDocsDir]` | Directori dels 6 CSV. Obligatori si no hi ha `Export:DocsPath` a appsettings.json |
+| `[catalogCsv]` | Catàleg de sortida. Si no es dona: `Export:CatalogPath` d'appsettings.json, o `catalog\Catalog.csv` a la carpeta pare de `outDocsDir`; si cap dels dos existeix, l'ordre falla |
 
 **Sortida**: nombre de files per fitxer i, si n'hi ha, errors.
 
@@ -1111,14 +1111,20 @@ A TIAO: pàgina **Program › Add block package…** (llista de paquets aprovats
 
 ---
 
-## Valors per defecte (appsettings.json)
+## Carpetes de les ordres legades (appsettings.json)
+
+Les carpetes `imports\`, `exports\` i `catalog\` ja no tenen valors per defecte: no es creen
+i cap ordre no les busca sola. Les ordres legades les prenen dels arguments o, si no n'hi ha,
+de les claus explícites d'appsettings.json: `Import:DocsPath`, `Import:CatalogPath`,
+`Export:DocsPath` i `Export:CatalogPath`. Si cap dels dos hi és, l'ordre s'atura amb `ERROR` i
+codi de sortida 1. Les ordres de TIAO (`--paths`, `--generate-hardware`, …) fan servir només
+les carpetes de dades de TIAO (`TIAO\<Projecte>\`, `TIAO\Catalog\`).
 
 Les comandes que accepten `[catalogCsv]` opcional el resolen així:
 
-1. Valor de la clau `Import:CatalogPath` (si el fitxer existeix).
-2. Si no: `catalog\Catalog.csv` a l'arrel del projecte (la carpeta amb
-   `TiaOpennessApp.csproj`, buscant des de l'executable).
-3. Si no: `catalog\Catalog.csv` al costat de l'executable (paquet distribuït).
+1. Argument de l'ordre.
+2. Si no: la clau `Import:CatalogPath` (si el fitxer o la seva carpeta existeixen).
+3. Si no: error.
 
 `--csv-to-xlsx`, `--generate-template` i les comandes de generació esperen dins
 de `<docsDir>` els fitxers amb noms fixos:
@@ -1131,7 +1137,7 @@ de `<docsDir>` els fitxers amb noms fixos:
 - `ModuleAddresses.csv` (opcional)
 - `Blocks.csv` (opcional; només el fan servir `--generate-blocks` i la validació)
 
-El directori de documents per defecte és el valor de `Import:DocsPath` (`imports`).
+El directori de documents, si no es dona com a argument, és el valor de `Import:DocsPath` d'appsettings.json.
 
 ## Exemples
 

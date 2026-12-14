@@ -502,7 +502,9 @@ TIAO\
 - [x] `--hardware-to-csv` / `--csv-to-hardware`: `.db` ↔ CSV in `Csv\<P>\`; a failed import leaves
       the existing .db unchanged, the previous one is kept as `.db.bak`. Core: `HardwareDbService`.
 - [ ] Engine output protocol for the GUI → moved to R3 (exit codes 0/1/2 already uniform here).
-- [ ] Retire the old `AppPaths` defaults (`imports`/`exports`/`catalog`) → with the console menu in R3.
+- [x] Retire the old `AppPaths` defaults (`imports`/`exports`/`catalog`) — done 2026-12-14 (user request):
+      no default folders, nothing creates them, legacy commands need an argument or the explicit
+      `Import:*`/`Export:*` keys in appsettings.json, otherwise they stop with `ERROR` and exit 1.
 - **Gate:** conversions tested offline (CSV → .db → CSV identical, failed import keeps the .db).
   Pending: user run in TIA of extract-hardware → generate-hardware → extract-catalog.
 
