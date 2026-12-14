@@ -66,7 +66,6 @@ namespace TiaOpennessApp
                     // the old imports/exports/catalog folders, so they are created just for those.
                     if (!TryRunTiaoCommand(args[0].ToLowerInvariant(), args))
                     {
-                        AppPaths.EnsureUserData();
                         RunCliMode(args);
                     }
                 }
@@ -646,7 +645,8 @@ namespace TiaOpennessApp
                 string sourcePath = args[1];
                 string docsDir = args.Length >= 3
                     ? args[2]
-                    : (AppConfig["Export:DocsPath"] ?? AppPaths.ExportsDir);
+                    : (AppConfig["Export:DocsPath"] ?? throw new FileNotFoundException(
+                        "Output folder required: pass it as an argument or set Export:DocsPath in appsettings.json."));
                 string catalogPath = args.Length >= 4
                     ? args[3]
                     : ResolveCatalogPath();
@@ -839,7 +839,10 @@ namespace TiaOpennessApp
             {
                 var databaseService = new DatabaseImportService();
                 string dbPath = args.Length >= 2 ? args[1] : databaseService.DefaultDbPath;
-                string importsDir = args.Length >= 3 ? args[2] : databaseService.DefaultImportsDir;
+                string importsDir = args.Length >= 3
+                    ? args[2]
+                    : (AppConfig["Import:DocsPath"] ?? throw new FileNotFoundException(
+                        "Imports folder required: pass it as an argument or set Import:DocsPath in appsettings.json."));
 
                 DbImportResult dbResult = databaseService.ImportFromImports(dbPath, importsDir);
 
@@ -864,10 +867,11 @@ namespace TiaOpennessApp
                 string dbPath = args.Length >= 2 ? args[1] : dbExportService.DefaultDbPath;
                 string outputDir = args.Length >= 3
                     ? args[2]
-                    : AppConfig["Export:DocsPath"] ?? dbExportService.DefaultOutputDir;
-                string catalogPath = args.Length >= 4
+                    : AppConfig["Export:DocsPath"] ?? throw new FileNotFoundException(
+                        "Output folder required: pass it as an argument or set Export:DocsPath in appsettings.json.");
+                string? catalogPath = args.Length >= 4
                     ? args[3]
-                    : AppConfig["Export:CatalogPath"] ?? dbExportService.DefaultCatalogPath;
+                    : AppConfig["Export:CatalogPath"];
 
                 DbExportResult dbExportResult = dbExportService.ExportToCsv(dbPath, outputDir, catalogPath);
 
@@ -2265,9 +2269,12 @@ namespace TiaOpennessApp
                                   : "NOT PASSED."));
         }
 
+        /// <summary>The catalog CSV from Import:CatalogPath. There is no default: a missing one is an error.</summary>
         private static string ResolveCatalogPath()
         {
-            return CatalogLocator.Resolve(AppConfig["Import:CatalogPath"]);
+            return CatalogLocator.Resolve(AppConfig["Import:CatalogPath"])
+                ?? throw new FileNotFoundException(
+                    "Catalog CSV required: pass it as an argument or set Import:CatalogPath in appsettings.json.");
         }
 
         private static void PrintDeviceReports(List<DeviceGenerationItemReport> reports)

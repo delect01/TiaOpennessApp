@@ -20,18 +20,18 @@ namespace TiaOpennessApp.Services
             get { return AppPaths.DatabasePath; }
         }
 
-        public string DefaultImportsDir
-        {
-            get { return ResolveImportsDirectory(); }
-        }
-
         public DbImportResult ImportFromImports(string? dbPath = null, string? importsDir = null, string? catalogCsvPath = null, bool includeBlocks = true)
         {
             var stopwatch = Stopwatch.StartNew();
             var result = new DbImportResult();
 
-            string resolvedImportsDir = string.IsNullOrWhiteSpace(importsDir) ? DefaultImportsDir : importsDir!;
-            resolvedImportsDir = Path.GetFullPath(resolvedImportsDir);
+            if (string.IsNullOrWhiteSpace(importsDir))
+            {
+                result.Errors.Add("Imports folder is required (there is no default folder).");
+                result.Elapsed = stopwatch.Elapsed;
+                return result;
+            }
+            string resolvedImportsDir = Path.GetFullPath(importsDir!);
 
             string resolvedDbPath = string.IsNullOrWhiteSpace(dbPath) ? DefaultDbPath : dbPath!;
             resolvedDbPath = Path.GetFullPath(resolvedDbPath);
@@ -152,11 +152,6 @@ namespace TiaOpennessApp.Services
             return result;
         }
 
-        private static string ResolveImportsDirectory()
-        {
-            return AppPaths.ImportsDir;
-        }
-
         private static string? ResolveCatalogPath(string importsDir)
         {
             var candidates = new List<string>();
@@ -166,8 +161,6 @@ namespace TiaOpennessApp.Services
                 candidates.Add(Path.Combine(parent, "catalog", CatalogFileName));
 
             candidates.Add(Path.Combine(importsDir, CatalogFileName));
-
-            candidates.Add(CatalogLocator.DefaultPath);
 
             foreach (string candidate in candidates)
             {

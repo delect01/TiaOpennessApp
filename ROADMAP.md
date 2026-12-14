@@ -27,7 +27,7 @@
 | P8 - Interfaces and IPs | Done | Yes |
 | P9 - Full flow + auto-comparison | Done | Yes |
 | D3 - I/O tags + hardware address map | Done | Yes |
-| X - Engineering workbook import | Done (+ tag templates, robots, IO-Link, potential groups; verified in TIA 2026-12-02) | Pending user test |
+| X - Engineering workbook import | Done (+ tag templates, robots, IO-Link, potential groups; verified in TIA 2026-12-02) | Yes (user test passed 2026-12-14) |
 | F10+ - Future work | Pending | - |
 
 ---
@@ -502,7 +502,9 @@ TIAO\
 - [x] `--hardware-to-csv` / `--csv-to-hardware`: `.db` ↔ CSV in `Csv\<P>\`; a failed import leaves
       the existing .db unchanged, the previous one is kept as `.db.bak`. Core: `HardwareDbService`.
 - [ ] Engine output protocol for the GUI → moved to R3 (exit codes 0/1/2 already uniform here).
-- [ ] Retire the old `AppPaths` defaults (`imports`/`exports`/`catalog`) → with the console menu in R3.
+- [x] Retire the old `AppPaths` defaults (`imports`/`exports`/`catalog`) — done 2026-12-14 (user request):
+      no default folders, nothing creates them, legacy commands need an argument or the explicit
+      `Import:*`/`Export:*` keys in appsettings.json, otherwise they stop with `ERROR` and exit 1.
 - **Gate:** conversions tested offline (CSV → .db → CSV identical, failed import keeps the .db).
   Pending: user run in TIA of extract-hardware → generate-hardware → extract-catalog.
 
@@ -790,6 +792,10 @@ source (to be published).
 
 Result 2026-12-02: ENGINYERIA.xlsx → 0 errors → TIA (ENG16): 8 devices, 104 modules plugged with
 their BaseUnits, 190 addresses, 6 PLC data types, 1082 tags, 0 errors.
+
+**Gate passed 2026-12-14** (user test, all seven steps: check only, negative cases refused with nothing
+written, import counts, generation into an empty TIA project with 0 errors, round trip, idempotent
+re-run, regression).
 
 ### Open
 - The approved catalog's GSD devices AML must contain every MOVI-C controller model used (it is
