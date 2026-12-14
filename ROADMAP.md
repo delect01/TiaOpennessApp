@@ -598,8 +598,10 @@ TIAO\
 ### Open points
 - ~~How Admin mode is detected~~ → valid private catalog key configured (R3.3).
 - ~~Final app name~~ → TIAO Engineering (TIAO.exe).
-- Whether a hardware `.db` and its `ProgramBlocks.db` should be linked as one "project" (today both live
-  under `TIAO\<project>\`).
+- ~~Whether a hardware `.db` and its `ProgramBlocks.db` should be linked as one "project"~~ → **decided
+  2026-12-14 (option 2): `project.json` manifest** per project folder, written by the write commands
+  (`--project-manifest` to refresh by hand); `--generate-program` refuses PLCs missing from the project's
+  hardware. GUI display of the manifest is not done yet.
 
 ---
 
