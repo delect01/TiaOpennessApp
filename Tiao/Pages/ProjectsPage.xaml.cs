@@ -95,6 +95,8 @@ namespace Tiao.Pages
             public string Name { get; private set; } = string.Empty;
             public string Hardware { get; private set; } = string.Empty;
             public string Program { get; private set; } = string.Empty;
+            public string Link { get; private set; } = string.Empty;
+            public string Catalog { get; private set; } = string.Empty;
             public string Csv { get; private set; } = string.Empty;
             public string Changed { get; private set; } = string.Empty;
 
@@ -107,6 +109,8 @@ namespace Tiao.Pages
                     : "—";
                 string program = TiaoPaths.ProgramBlocksDb(name);
                 row.Program = File.Exists(program) ? "✓ ProgramBlocks.db" : "—";
+                row.Link = ReadLink(name, program);
+                row.Catalog = ReadCatalog(name);
                 string csv = TiaoPaths.CsvProjectDir(name);
                 int csvFiles = Directory.Exists(csv) ? Directory.GetFiles(csv, "*.csv").Length : 0;
                 row.Csv = csvFiles > 0 ? $"✓ {csvFiles} file(s)" : "—";
@@ -116,6 +120,38 @@ namespace Tiao.Pages
                         changed = File.GetLastWriteTime(file);
                 row.Changed = changed.ToString("yyyy-MM-dd HH:mm");
                 return row;
+            }
+
+            /// <summary>Whether the program's PLCs are in the hardware of the same project (see project.json).</summary>
+            private static string ReadLink(string name, string program)
+            {
+                if (!File.Exists(program))
+                    return "—";
+                try
+                {
+                    ProgramLinkCheck check = ProjectManifest.CheckProgramLink(TiaoPaths.ProgramProjectDir(name));
+                    if (check.Warnings.Count > 0)
+                        return "⚠ no hardware db";
+                    return check.Ok ? "✓ PLCs in hardware" : $"✗ {check.Errors.Count} PLC(s) missing";
+                }
+                catch (Exception)
+                {
+                    // A database that cannot be read shows as such; the grid must still load.
+                    return "? unreadable";
+                }
+            }
+
+            /// <summary>Catalog version recorded in project.json (written by the last change to the project).</summary>
+            private static string ReadCatalog(string name)
+            {
+                try
+                {
+                    return ProjectManifest.Read(name)?.CatalogVersion ?? "—";
+                }
+                catch (Exception ex) when (ex is IOException || ex is System.Text.Json.JsonException)
+                {
+                    return "?";
+                }
             }
         }
     }

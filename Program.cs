@@ -858,6 +858,8 @@ namespace TiaOpennessApp
                     ? $"Import completed in {dbResult.Elapsed.TotalSeconds:0.00}s." +
                       (dbResult.Warnings.Count > 0 ? $" {dbResult.Warnings.Count} row(s) skipped." : string.Empty)
                     : $"Import finished with {dbResult.Errors.Count} error(s) in {dbResult.Elapsed.TotalSeconds:0.00}s.");
+                if (!dbResult.Success)
+                    Environment.ExitCode = 1;
                 return;
             }
 
@@ -885,6 +887,8 @@ namespace TiaOpennessApp
                 Console.WriteLine(dbExportResult.Success
                     ? $"Export completed in {dbExportResult.Elapsed.TotalSeconds:0.00}s."
                     : $"Export finished with {dbExportResult.Errors.Count} error(s) in {dbExportResult.Elapsed.TotalSeconds:0.00}s.");
+                if (!dbExportResult.Success)
+                    Environment.ExitCode = 1;
                 return;
             }
 

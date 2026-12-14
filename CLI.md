@@ -1176,3 +1176,23 @@ TiaOpennessApp.exe --db-to-csv
 > V21 amb Openness instal·lat, l'usuari al grup `Siemens TIA Openness` i
 > l'executable a l'AllowList (executar `fix_allowlist.bat` com a administrador
 > després de recompilar).
+
+## Manifest del projecte: `--project-manifest`
+
+Cada projecte TIAO (`TIAO\<P>\`) té un `project.json` que relaciona la base de dades de
+hardware amb la del programa. Es regenera sol després de les ordres que escriuen aquestes
+bases de dades (`--extract-hardware`, `--csv-to-hardware`, `--import-engineering`,
+`--extract-program`, `--csv-to-program`, `--add-block-package`), només si el contingut
+canvia. Conté: fitxers, nombre de dispositius i blocs, versió de catàleg i els PLC que
+fa servir el programa.
+
+```
+TiaOpennessApp --project-manifest [P]
+```
+
+Sense `P` regenera tots els projectes i diu quants n'ha escrit. Amb `P` mostra el manifest
+del projecte i comprova que els PLC del programa existeixin al hardware del mateix projecte
+(`program link: OK` o `NOT OK`).
+
+`--generate-program` refusa generar si algun PLC del programa no és al hardware del projecte
+(error abans de connectar amb TIA). Amb `--force` ho fa igualment, com a avís.

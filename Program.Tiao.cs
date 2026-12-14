@@ -22,7 +22,14 @@ namespace TiaOpennessApp
         {
             try
             {
-                return RunTiaoCommand(command, args);
+                bool handled = RunTiaoCommand(command, args);
+                // Commands that change a hardware or program database keep every project.json in step.
+                if (handled && ManifestCommands.Contains(command) && Environment.ExitCode == 0)
+                {
+                    foreach (string name in ProjectManifest.RefreshAll())
+                        Console.WriteLine($"Project manifest updated: {name}\\{ProjectManifest.FileName}");
+                }
+                return handled;
             }
             catch (ArgumentException ex)
             {
@@ -32,6 +39,13 @@ namespace TiaOpennessApp
                 return true;
             }
         }
+
+        /// <summary>TIAO commands that write a hardware or program database.</summary>
+        private static readonly HashSet<string> ManifestCommands = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "--extract-hardware", "--csv-to-hardware", "--import-engineering",
+            "--extract-program", "--csv-to-program", "--add-block-package",
+        };
 
         private static bool RunTiaoCommand(string command, string[] args)
         {
@@ -109,6 +123,37 @@ namespace TiaOpennessApp
                         return Usage("--generate-program <P|ProgramBlocks.db> <templateProject.ap21> <targetDirectory> [projectName] [--override] [--no-compile] [--force]");
                     GenerateProgram(positional[0], positional[1], positional[2], positional.Length >= 4 ? positional[3] : null,
                         Flag("override"), !Flag("no-compile"), Flag("force"));
+                    return true;
+
+                case "--project-manifest":
+                    // Rewrites project.json of one project (or of all projects) and prints what it holds.
+                    if (positional.Length >= 1)
+                    {
+                        string name = TiaoPaths.ProjectNameFrom(positional[0]);
+                        ProjectManifest.Refresh(name);
+                        ProjectManifest? manifest = ProjectManifest.Read(name);
+                        Console.WriteLine($"{name}\\{ProjectManifest.FileName}");
+                        Console.WriteLine(manifest == null
+                            ? "  (no project folder)"
+                            : $"  hardware: {manifest.HardwareDb ?? "-"} ({manifest.HardwareDeviceCount} device(s), catalog {manifest.CatalogVersion ?? "-"})");
+                        Console.WriteLine(manifest == null
+                            ? string.Empty
+                            : $"  program:  {manifest.ProgramDb ?? "-"} ({manifest.ProgramBlockCount} item(s), PLCs: {string.Join(", ", manifest.ProgramDevices)})");
+                        if (manifest?.ProgramDb != null)
+                        {
+                            ProgramLinkCheck link = ProjectManifest.CheckProgramLink(Path.Combine(TiaoPaths.ProjectDir(name), TiaoPaths.ProgramFolderName));
+                            foreach (string warning in link.Warnings)
+                                Console.WriteLine($"  WARN {warning}");
+                            foreach (string error in link.Errors)
+                                Console.WriteLine($"  ERROR {error}");
+                            Console.WriteLine(link.Ok ? "  program link: OK" : "  program link: NOT OK (--generate-program refuses unless --force)");
+                        }
+                    }
+                    else
+                    {
+                        List<string> written = ProjectManifest.RefreshAll();
+                        Console.WriteLine($"{TiaoPaths.ListProjects().Count} project(s); written: {(written.Count == 0 ? "none (all up to date)" : string.Join(", ", written))}");
+                    }
                     return true;
 
                 case "--program-info":
@@ -873,6 +918,19 @@ namespace TiaOpennessApp
                 return;
             string programDir = content.ProgramDir;
             Console.WriteLine($"Program database: {content.DbPath} ({content.Blocks.Count} item(s))");
+
+            // The program must belong to the hardware of its own project (project.json / same folder).
+            ProgramLinkCheck link = ProjectManifest.CheckProgramLink(programDir);
+            foreach (string warning in link.Warnings)
+                Console.WriteLine($"  WARN {warning}");
+            foreach (string error in link.Errors)
+                Console.WriteLine($"  {(force ? "WARN " : "ERROR")} {error}");
+            if (!link.Ok && !force)
+            {
+                Console.WriteLine("Aborted: the program's PLCs are not in the project's hardware (use --force to generate anyway).");
+                Environment.ExitCode = 1;
+                return;
+            }
 
             ProgramCheck check = ProgramDbService.Check(content);
             foreach (string missing in check.Missing)

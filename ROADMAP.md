@@ -501,7 +501,9 @@ TIAO\
 - [x] `--extract-catalog`: TIA → `Catalog\<C>.db` (catalog source .db; adds missing types, keeps kits).
 - [x] `--hardware-to-csv` / `--csv-to-hardware`: `.db` ↔ CSV in `Csv\<P>\`; a failed import leaves
       the existing .db unchanged, the previous one is kept as `.db.bak`. Core: `HardwareDbService`.
-- [ ] Engine output protocol for the GUI → moved to R3 (exit codes 0/1/2 already uniform here).
+- [~] Engine output protocol for the GUI → moved to R3 (exit codes 0/1/2 already uniform here).
+      **Closed 2026-12-14 (user decision): not built.** The GUI keeps the live log and the exit code;
+      no progress or structured result protocol.
 - [x] Retire the old `AppPaths` defaults (`imports`/`exports`/`catalog`) — done 2026-12-14 (user request):
       no default folders, nothing creates them, legacy commands need an argument or the explicit
       `Import:*`/`Export:*` keys in appsettings.json, otherwise they stop with `ERROR` and exit 1.
@@ -596,8 +598,10 @@ TIAO\
 ### Open points
 - ~~How Admin mode is detected~~ → valid private catalog key configured (R3.3).
 - ~~Final app name~~ → TIAO Engineering (TIAO.exe).
-- Whether a hardware `.db` and its `ProgramBlocks.db` should be linked as one "project" (today both live
-  under `TIAO\<project>\`).
+- ~~Whether a hardware `.db` and its `ProgramBlocks.db` should be linked as one "project"~~ → **decided
+  2026-12-14 (option 2): `project.json` manifest** per project folder, written by the write commands
+  (`--project-manifest` to refresh by hand); `--generate-program` refuses PLCs missing from the project's
+  hardware. Projects page shows "Program link" and "Catalog" columns (2026-12-14, checked by screenshot on a copy).
 
 ---
 

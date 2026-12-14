@@ -40,6 +40,8 @@
                 <DataGridTextColumn Header="Project" Binding="{Binding Name}" Width="*" />
                 <DataGridTextColumn Header="Hardware" Binding="{Binding Hardware}" Width="150" />
                 <DataGridTextColumn Header="Program" Binding="{Binding Program}" Width="150" />
+                <DataGridTextColumn Header="Program link" Binding="{Binding Link}" Width="150" />
+                <DataGridTextColumn Header="Catalog" Binding="{Binding Catalog}" Width="90" />
                 <DataGridTextColumn Header="CSV" Binding="{Binding Csv}" Width="120" />
                 <DataGridTextColumn Header="Last change" Binding="{Binding Changed}" Width="140" />
             </DataGrid.Columns>
