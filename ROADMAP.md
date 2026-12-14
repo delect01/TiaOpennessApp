@@ -601,7 +601,7 @@ TIAO\
 - ~~Whether a hardware `.db` and its `ProgramBlocks.db` should be linked as one "project"~~ → **decided
   2026-12-14 (option 2): `project.json` manifest** per project folder, written by the write commands
   (`--project-manifest` to refresh by hand); `--generate-program` refuses PLCs missing from the project's
-  hardware. GUI display of the manifest is not done yet.
+  hardware. Projects page shows "Program link" and "Catalog" columns (2026-12-14, checked by screenshot on a copy).
 
 ---
 
