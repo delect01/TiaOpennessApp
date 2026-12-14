@@ -501,7 +501,9 @@ TIAO\
 - [x] `--extract-catalog`: TIA → `Catalog\<C>.db` (catalog source .db; adds missing types, keeps kits).
 - [x] `--hardware-to-csv` / `--csv-to-hardware`: `.db` ↔ CSV in `Csv\<P>\`; a failed import leaves
       the existing .db unchanged, the previous one is kept as `.db.bak`. Core: `HardwareDbService`.
-- [ ] Engine output protocol for the GUI → moved to R3 (exit codes 0/1/2 already uniform here).
+- [~] Engine output protocol for the GUI → moved to R3 (exit codes 0/1/2 already uniform here).
+      **Closed 2026-12-14 (user decision): not built.** The GUI keeps the live log and the exit code;
+      no progress or structured result protocol.
 - [x] Retire the old `AppPaths` defaults (`imports`/`exports`/`catalog`) — done 2026-12-14 (user request):
       no default folders, nothing creates them, legacy commands need an argument or the explicit
       `Import:*`/`Export:*` keys in appsettings.json, otherwise they stop with `ERROR` and exit 1.
