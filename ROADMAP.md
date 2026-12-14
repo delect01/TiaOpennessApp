@@ -27,7 +27,7 @@
 | P8 - Interfaces and IPs | Done | Yes |
 | P9 - Full flow + auto-comparison | Done | Yes |
 | D3 - I/O tags + hardware address map | Done | Yes |
-| X - Engineering workbook import | Done (+ tag templates, robots, IO-Link, potential groups; verified in TIA 2026-12-02) | Pending user test |
+| X - Engineering workbook import | Done (+ tag templates, robots, IO-Link, potential groups; verified in TIA 2026-12-02) | Yes (user test passed 2026-12-14) |
 | F10+ - Future work | Pending | - |
 
 ---
@@ -790,6 +790,10 @@ source (to be published).
 
 Result 2026-12-02: ENGINYERIA.xlsx → 0 errors → TIA (ENG16): 8 devices, 104 modules plugged with
 their BaseUnits, 190 addresses, 6 PLC data types, 1082 tags, 0 errors.
+
+**Gate passed 2026-12-14** (user test, all seven steps: check only, negative cases refused with nothing
+written, import counts, generation into an empty TIA project with 0 errors, round trip, idempotent
+re-run, regression).
 
 ### Open
 - The approved catalog's GSD devices AML must contain every MOVI-C controller model used (it is
