@@ -215,6 +215,12 @@ namespace TiaOpennessApp
                     DeleteCatalogTagTemplates(positional[0], positional[1]);
                     return true;
 
+                case "--kit-set-packages":
+                    if (positional.Length < 3)
+                        return Usage("--kit-set-packages <catalogSource.db|C> <kitId> <packageId>[,<packageId>...] | none");
+                    SetKitPackages(positional[0], positional[1], positional[2]);
+                    return true;
+
                 case "--catalog-set-gsd-aml":
                     if (positional.Length < 2)
                         return Usage("--catalog-set-gsd-aml <catalogSource.db> <P|export.aml>");
@@ -531,6 +537,26 @@ namespace TiaOpennessApp
             {
                 TagTemplateCsv.Write(csv!, templates);
                 Console.WriteLine($"Written: {Path.GetFullPath(csv!)}");
+            }
+        }
+
+        /// <summary>Sets the block packages a kit brings (B4.1). "none" clears them. Validated on save.</summary>
+        private static void SetKitPackages(string catalogOrDb, string kitId, string packages)
+        {
+            string sourceDb = HardwareDbService.ResolveCatalogDb(catalogOrDb);
+            using (var db = CatalogDatabase.Open(sourceDb))
+            {
+                KitDefinition? kit = CatalogDatabase.LoadKits(db).FirstOrDefault(k => string.Equals(k.Id, kitId, StringComparison.OrdinalIgnoreCase));
+                if (kit == null)
+                    throw new ArgumentException($"Kit '{kitId}' is not in {sourceDb}.");
+
+                kit.BlockPackageIds = string.Equals(packages, "none", StringComparison.OrdinalIgnoreCase)
+                    ? new List<string>()
+                    : packages.Split(',').Select(p => p.Trim()).Where(p => p.Length > 0).ToList();
+                CatalogDatabase.SaveKit(db, kit);
+                Console.WriteLine(kit.BlockPackageIds.Count == 0
+                    ? $"Kit {kitId}: no block packages."
+                    : $"Kit {kitId}: block packages {string.Join(", ", kit.BlockPackageIds)}.");
             }
         }
 

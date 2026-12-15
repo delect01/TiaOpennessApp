@@ -699,8 +699,24 @@ PLC tags and global DBs used by a package are listed as **external requirements*
       errors (8 warnings). The user's TEMPLATE was changed so GETIO is a multi-instance of `FB_J00`
       passed to `DC_IN` as InOut (system-instruction single-instance DBs are not created).
 
-#### B4 - Later
-- Program editor (instances per device, calls in OBs); kits that bring their block package.
+#### B4 - Program editor (decided 2026-12-15)
+Decisions (user): (1) build (a) per-device instances first, then (b) calls in OBs; (2) users compose a
+program from the approved catalog's blocks, the administrator decides which elements are authorised
+packages; (3) adding a kit to a project adds all its associated block packages automatically.
+
+Steps (each with its own gate):
+- [x] **B4.1 Kits bring their packages** (catalog): `KitDefinition.BlockPackageIds`; the admin Kit
+      detail lets the administrator pick approved packages; publish validates they exist in the
+      same catalog version. Done 2026-12-15: CLI `--kit-set-packages` tested on a scratch catalog
+      (unknown id refused, valid id saved, `none` clears); Kits page screenshot checked (checkbox list).
+- [ ] **B4.2 Users compose from the catalog**: Program page visible in User mode (read-only catalog
+      packages, signature checked); "Add block package" installs into the project's ProgramBlocks.db;
+      adding a kit in the editor installs its packages automatically (device → PLC program).
+- [ ] **B4.3 Instances per device** (a): a package can declare an instance DB with `{DEVICE}`; the
+      project creates one per device with the device name (generation, like today's instance DBs).
+- [ ] **B4.4 Calls in OBs** (b): per device, choose which OB calls which FB with which instance;
+      written into the generated OB XML.
+- **Gate:** a project built from kits gets its blocks automatically, generates in TIA and compiles.
 
 ### Decisions (user, 2026-11-17)
 - **Instance DBs are not in the package**: each project creates its own from the FB (program

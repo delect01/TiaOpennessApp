@@ -55,7 +55,7 @@
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
-                                        <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                                        <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
                                     </Grid.RowDefinitions>
                                     <TextBlock Grid.Row="0" Text="Id" VerticalAlignment="Center" />
                                     <TextBox Grid.Row="0" Grid.Column="1" x:Name="KitIdBox" Style="{StaticResource ReadOnlyBox}" />
@@ -69,6 +69,8 @@
                                     <TextBox Grid.Row="4" Grid.Column="1" x:Name="KitFirmwareBox" />
                                     <TextBlock Grid.Row="5" Text="Device comment" VerticalAlignment="Center" />
                                     <TextBox Grid.Row="5" Grid.Column="1" x:Name="KitCommentBox" />
+                                    <TextBlock Grid.Row="6" Text="Block packages" VerticalAlignment="Top" />
+                                    <StackPanel Grid.Row="6" Grid.Column="1" x:Name="KitPackagesPanel" />
                                 </Grid>
 
                                 <TextBlock Text="Fixed part (derived from the example device, read-only)" Style="{StaticResource SectionHeader}" />

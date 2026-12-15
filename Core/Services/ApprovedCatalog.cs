@@ -263,7 +263,8 @@ namespace TiaOpennessApp.Services
                 // Re-validate every kit against the types being published.
                 List<CatalogEntry> sourceTypes = CatalogDatabase.LoadTypes(check);
                 var invalid = CatalogDatabase.LoadKits(check)
-                    .Select(k => (k.Id, Errors: CatalogDatabase.ValidateKit(k, sourceTypes)))
+                    .Select(k => (k.Id, Errors: CatalogDatabase.ValidateKit(k, sourceTypes,
+                        CatalogDatabase.LoadBlockPackages(check).Select(p => p.Id).ToList())))
                     .Where(k => k.Errors.Count > 0)
                     .ToList();
                 if (invalid.Count > 0)

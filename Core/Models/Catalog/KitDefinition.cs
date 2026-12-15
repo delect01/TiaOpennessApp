@@ -43,6 +43,11 @@ namespace TiaOpennessApp.Models.Catalog
 
         public bool IsModular => AllowedModules.Count > 0;
 
+        /// <summary>
+        /// Approved block packages this kit brings. When a copy is added to a project, all of them are
+        /// installed in the project's program (B4.2). Each id must be a package of the same catalog.
+        /// </summary>
+        public List<string> BlockPackageIds { get; set; } = new List<string>();
         /// <summary>Placeholder for the module name inside <see cref="KitModuleOption.Addresses"/>.</summary>
         public const string ModulePlaceholder = "{MODULE}";
     }

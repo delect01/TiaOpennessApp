@@ -178,7 +178,8 @@ namespace TiaOpennessApp.Services
         /// <summary>Validates and stores a kit (replaces an existing kit with the same id).</summary>
         public static void SaveKit(SqliteConnection connection, KitDefinition kit)
         {
-            List<string> errors = ValidateKit(kit, LoadTypes(connection));
+            List<string> errors = ValidateKit(kit, LoadTypes(connection),
+                LoadBlockPackages(connection).Select(p => p.Id).ToList());
             if (errors.Count > 0)
                 throw new InvalidDataException($"Kit '{kit.Id}' is not valid:{Environment.NewLine}  " +
                                                string.Join(Environment.NewLine + "  ", errors));
@@ -210,7 +211,7 @@ namespace TiaOpennessApp.Services
         }
 
         /// <summary>Rules every kit must meet (types approved, roles, I/Q, lengths, tags inside ranges).</summary>
-        public static List<string> ValidateKit(KitDefinition kit, IReadOnlyList<CatalogEntry> types)
+        public static List<string> ValidateKit(KitDefinition kit, IReadOnlyList<CatalogEntry> types, IReadOnlyList<string>? packageIds = null)
         {
             var errors = new List<string>();
             CatalogEntry? Type(string key) => types.FirstOrDefault(t => string.Equals(t.TypeKey, key, StringComparison.OrdinalIgnoreCase));
@@ -276,6 +277,13 @@ namespace TiaOpennessApp.Services
                     errors.Add($"Tag '{t.Name}': no {t.IoType} range for '{t.ModuleName}/{t.SubModuleName}' in the kit.");
                 else if (t.BitOffset < 0 || t.BitOffset + DataTypeBits(t.DataType) > range.LengthBits)
                     errors.Add($"Tag '{t.Name}': offset {t.BitOffset} + {DataTypeBits(t.DataType)} bits is outside the {range.LengthBits}-bit range.");
+            }
+
+            // Block packages the kit brings must exist in the same catalog (when the packages are known).
+            if (packageIds != null)
+            {
+                foreach (string id in kit.BlockPackageIds.Where(id => !packageIds.Contains(id, StringComparer.OrdinalIgnoreCase)))
+                    errors.Add($"Block package '{id}' is not in the catalog.");
             }
 
             return errors;

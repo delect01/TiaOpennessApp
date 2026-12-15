@@ -139,6 +139,7 @@ namespace Tiao.Admin
             KitFirmwareBox.Text = _kit?.Firmware ?? string.Empty;
             KitCommentBox.Text = _kit?.DeviceComment ?? string.Empty;
             FixedPartBox.Text = _kit == null ? string.Empty : DescribeFixedPart(_kit);
+            ShowKitPackages(_kit);
 
             _allowedRows.Clear();
             foreach (KitModuleOption option in _kit?.AllowedModules ?? new List<KitModuleOption>())
@@ -161,6 +162,31 @@ namespace Tiao.Admin
             return lines.Count == 0 ? "(no fixed modules)" : string.Join(Environment.NewLine, lines);
         }
 
+        /// <summary>One checkbox per block package of the catalog; the kit's own packages are ticked (B4.1).</summary>
+        private void ShowKitPackages(KitDefinition? kit)
+        {
+            KitPackagesPanel.Children.Clear();
+            if (kit == null || _sourcePath == null)
+                return;
+
+            using SqliteConnection db = CatalogDatabase.Open(_sourcePath);
+            List<BlockPackageDefinition> packages = CatalogDatabase.LoadBlockPackages(db);
+            if (packages.Count == 0)
+            {
+                KitPackagesPanel.Children.Add(new TextBlock { Text = "No block packages in this catalog yet.", TextWrapping = TextWrapping.Wrap });
+                return;
+            }
+            foreach (BlockPackageDefinition package in packages)
+            {
+                KitPackagesPanel.Children.Add(new CheckBox
+                {
+                    Content = $"{package.Id}  v{package.Version}",
+                    Tag = package.Id,
+                    IsChecked = kit.BlockPackageIds.Contains(package.Id, StringComparer.OrdinalIgnoreCase),
+                });
+            }
+        }
+
         private void SaveKit_Click(object sender, RoutedEventArgs e)
         {
             if (_kit == null || _sourcePath == null)
@@ -174,6 +200,10 @@ namespace Tiao.Admin
             _kit.DeviceComment = KitCommentBox.Text.Trim();
             _kit.AllowedModules = _allowedRows.Select(r => r.ToOption()).ToList();
             _kit.Tags = _tagRows.ToList();
+            _kit.BlockPackageIds = KitPackagesPanel.Children.OfType<CheckBox>()
+                .Where(c => c.IsChecked == true)
+                .Select(c => (string)c.Tag)
+                .ToList();
 
             try
             {
